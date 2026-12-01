@@ -4,7 +4,8 @@ World Traveler is an Expo React Native app for tracking where you have been and 
 
 ## Features
 
-- Interactive MapLibre world map with native pinch, pan, and double-tap zoom.
+- Interactive MapLibre world map on iOS and Android with pinch zoom, pan, a status legend, and a reset button.
+- Searchable country list with status filters on mobile and web.
 - Country status tracking for `visited`, `wishlist`, and `unmarked`.
 - Local persistence with AsyncStorage.
 - Travel stats by total countries and continent.
@@ -105,7 +106,7 @@ Runs Expo Doctor.
 
 ## World Map Data
 
-Map data is generated into `data/worldMap.ts` from `world-countries`, `world-atlas`, and `topojson-client`. The generator emits country metadata and a local GeoJSON source, keeping the app's tracking dataset aligned with the rendered MapLibre map.
+The generator uses `world-countries`, `world-atlas`, and `topojson-client` to write the country catalog to `data/countries.ts` and the native map geometry to `data/worldMap.ts`. Both files use the same set of tracked countries.
 
 The generated dataset tracks the 193 United Nations Member States plus the Holy See/Vatican City and the State of Palestine observer states, with Antarctica kept as an app-specific map entry. All tracked entries use real polygon geometry from `world-atlas`.
 

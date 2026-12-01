@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useThemePreference } from "../hooks/useThemePreference";
 import { getCountryStatusColor, getCountryStatusLabel } from "../utils/countryHelpers";
@@ -8,10 +9,10 @@ import type { CountryRecord } from "../data/countries";
 import type { CountryStatus } from "../theme/types";
 
 interface CountryInfoSheetProps {
-  country: CountryRecord | null;
+  country: CountryRecord;
   status: CountryStatus;
   onClose: () => void;
-  onSelectStatus: (status: CountryStatus) => Promise<boolean>;
+  onSelectStatus: (status: CountryStatus) => Promise<void>;
 }
 
 const COUNTRY_STATUS_ORDER = ["visited", "wishlisted", "unmarked"] as const;
@@ -60,7 +61,9 @@ export function CountryInfoSheet({
   onSelectStatus,
 }: CountryInfoSheetProps) {
   const { theme } = useThemePreference();
+  const insets = useSafeAreaInsets();
   const [pendingStatus, setPendingStatus] = useState<CountryStatus | null>(null);
+  const [saveFailed, setSaveFailed] = useState(false);
   const badgeBackgroundColor = getCountryStatusColor(theme, status);
   const badgeTextColor =
     status === "unmarked"
@@ -77,112 +80,115 @@ export function CountryInfoSheet({
         }
       }}
       transparent
-      visible={Boolean(country)}
     >
       <View style={styles.modalRoot}>
         <Pressable
+          accessible={false}
           onPress={isWriting ? undefined : onClose}
           style={[styles.backdrop, { backgroundColor: theme.colors.overlay }]}
         />
         <View
+          accessibilityViewIsModal
           style={[
             styles.sheet,
             {
               backgroundColor: theme.colors.surface,
               borderColor: theme.colors.border,
+              paddingBottom: Math.max(insets.bottom + 16, 24),
             },
           ]}
         >
-          {country ? (
-            <>
-              <View style={styles.header}>
-                <View style={styles.titleBlock}>
-                  <Text style={[styles.countryName, { color: theme.colors.text }]}>{country.name}</Text>
-                  <Text style={[styles.continentText, { color: theme.colors.textMuted }]}>
-                    {country.continent}
+          <View style={styles.header}>
+            <View style={styles.titleBlock}>
+              <Text style={[styles.countryName, { color: theme.colors.text }]}>{country.name}</Text>
+              <Text style={[styles.continentText, { color: theme.colors.textMuted }]}>
+                {country.continent}
+              </Text>
+            </View>
+            <View style={styles.headerActions}>
+              <View
+                style={[
+                  styles.badge,
+                  {
+                    backgroundColor: badgeBackgroundColor,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.badgeText,
+                    { color: badgeTextColor },
+                  ]}
+                >
+                  {getCountryStatusLabel(status)}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityLabel="Close"
+                accessibilityRole="button"
+                disabled={isWriting}
+                hitSlop={10}
+                onPress={isWriting ? undefined : onClose}
+                style={[
+                  styles.closeButton,
+                  {
+                    backgroundColor: theme.colors.cardAlt,
+                    borderColor: theme.colors.border,
+                    opacity: isWriting ? 0.5 : 1,
+                  },
+                ]}
+              >
+                <MaterialCommunityIcons color={theme.colors.textMuted} name="close" size={18} />
+              </Pressable>
+            </View>
+          </View>
+
+          <View style={styles.actions}>
+            {actionOptions.map((option) => {
+              const selected = option.value === status;
+              return (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ busy: option.value === pendingStatus, selected }}
+                  disabled={isWriting || selected}
+                  key={option.value}
+                  onPress={async () => {
+                    if (selected || isWriting) {
+                      return;
+                    }
+
+                    setSaveFailed(false);
+                    setPendingStatus(option.value);
+
+                    try {
+                      await onSelectStatus(option.value);
+                      onClose();
+                    } catch {
+                      setSaveFailed(true);
+                    } finally {
+                      setPendingStatus(null);
+                    }
+                  }}
+                  style={[
+                    styles.actionButton,
+                    {
+                      backgroundColor: selected ? theme.colors.primarySoft : theme.colors.cardAlt,
+                      borderColor: selected ? theme.colors.primary : theme.colors.border,
+                      opacity: isWriting ? 0.7 : 1,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.actionLabel, { color: theme.colors.text }]}>
+                    {option.value === pendingStatus ? "Saving…" : option.label}
                   </Text>
-                </View>
-                <View style={styles.headerActions}>
-                  <View
-                    style={[
-                      styles.badge,
-                      {
-                        backgroundColor: badgeBackgroundColor,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.badgeText,
-                        { color: badgeTextColor },
-                      ]}
-                    >
-                      {getCountryStatusLabel(status)}
-                    </Text>
-                  </View>
-                  <Pressable
-                    accessibilityLabel="Close"
-                    accessibilityRole="button"
-                    disabled={isWriting}
-                    hitSlop={10}
-                    onPress={isWriting ? undefined : onClose}
-                    style={[
-                      styles.closeButton,
-                      {
-                        backgroundColor: theme.colors.cardAlt,
-                        borderColor: theme.colors.border,
-                        opacity: isWriting ? 0.5 : 1,
-                      },
-                    ]}
-                  >
-                    <MaterialCommunityIcons color={theme.colors.textMuted} name="close" size={18} />
-                  </Pressable>
-                </View>
-              </View>
-
-              <View style={styles.actions}>
-                {actionOptions.map((option) => {
-                  const selected = option.value === status;
-                  return (
-                    <Pressable
-                      disabled={isWriting || selected}
-                      key={option.value}
-                      onPress={async () => {
-                        if (selected || isWriting) {
-                          return;
-                        }
-
-                        setPendingStatus(option.value);
-
-                        try {
-                          const didUpdate = await onSelectStatus(option.value);
-
-                          if (didUpdate) {
-                            onClose();
-                          }
-                        } catch {
-                          console.warn("Failed to update country status.");
-                        } finally {
-                          setPendingStatus(null);
-                        }
-                      }}
-                      style={[
-                        styles.actionButton,
-                        {
-                          backgroundColor: selected ? theme.colors.primarySoft : theme.colors.cardAlt,
-                          borderColor: selected ? theme.colors.primary : theme.colors.border,
-                          opacity: isWriting ? 0.7 : 1,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.actionLabel, { color: theme.colors.text }]}>
-                        {option.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </>
+                </Pressable>
+              );
+            })}
+          </View>
+          {saveFailed ? (
+            <Text accessibilityRole="alert" style={{ color: theme.colors.warning }}>
+              Couldn&apos;t save the status. Try again.
+            </Text>
           ) : null}
         </View>
       </View>
@@ -199,14 +205,16 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
   },
   sheet: {
+    alignSelf: "center",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     borderWidth: 1,
     borderBottomWidth: 0,
     gap: 24,
-    paddingBottom: 32,
+    maxWidth: 720,
     paddingHorizontal: 24,
     paddingTop: 22,
+    width: "100%",
   },
   header: {
     alignItems: "flex-start",

@@ -1,5 +1,6 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
+import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useThemePreference } from "../../hooks/useThemePreference";
@@ -7,6 +8,7 @@ import { useThemePreference } from "../../hooks/useThemePreference";
 export default function TabsLayout() {
   const { theme } = useThemePreference();
   const insets = useSafeAreaInsets();
+  const isWeb = Platform.OS === "web";
 
   return (
     <Tabs
@@ -31,9 +33,9 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Map",
+          title: isWeb ? "Countries" : "Map",
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons color={color} name="map-outline" size={size} />
+            <MaterialCommunityIcons color={color} name={isWeb ? "format-list-bulleted" : "map-outline"} size={size} />
           ),
         }}
       />
