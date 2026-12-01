@@ -3,9 +3,16 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import type { CountryStatusMap } from "../theme/types";
 
 const COUNTRY_STATUSES_KEY = "world-traveler/country-statuses";
+
+export class CorruptCountryStatusesError extends Error {
+  constructor() {
+    super("Invalid saved country statuses.");
+  }
+}
+
 function sanitizeCountryStatusMap(value: unknown): CountryStatusMap {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error("Invalid saved country statuses.");
+    throw new CorruptCountryStatusesError();
   }
 
   return Object.fromEntries(
@@ -13,9 +20,28 @@ function sanitizeCountryStatusMap(value: unknown): CountryStatusMap {
   );
 }
 
-export async function getStoredCountryStatuses(): Promise<CountryStatusMap> {
+export async function getStoredCountryStatuses(
+  { discardCorrupt = false } = {},
+): Promise<CountryStatusMap> {
   const value = await AsyncStorage.getItem(COUNTRY_STATUSES_KEY);
-  return value === null ? {} : sanitizeCountryStatusMap(JSON.parse(value));
+  if (value === null) {
+    return {};
+  }
+
+  try {
+    return sanitizeCountryStatusMap(JSON.parse(value));
+  } catch (error) {
+    if (!(error instanceof SyntaxError || error instanceof CorruptCountryStatusesError)) {
+      throw error;
+    }
+
+    if (!discardCorrupt) {
+      throw new CorruptCountryStatusesError();
+    }
+
+    await AsyncStorage.removeItem(COUNTRY_STATUSES_KEY);
+    return {};
+  }
 }
 
 export async function setStoredCountryStatuses(value: CountryStatusMap): Promise<void> {

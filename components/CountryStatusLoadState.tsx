@@ -1,37 +1,67 @@
+import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
+import { useCountryStatuses } from "../hooks/useCountryStatuses";
 import { useThemePreference } from "../hooks/useThemePreference";
 
-export function CountryStatusLoadState({
-  hasError,
-  onRetry,
-}: {
-  hasError: boolean;
-  onRetry: () => void;
-}) {
+export function CountryStatusLoadState() {
   const { theme } = useThemePreference();
+  const { loadState, retryLoad, discardCorruptHistory } = useCountryStatuses();
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+  const isCorrupt = loadState === "corrupt";
+  const isConfirming = isCorrupt && confirmDiscard;
+  const buttonStyle = [
+    styles.button,
+    { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+  ];
+
+  if (loadState === "loading" || loadState === "ready") {
+    return (
+      <View style={styles.container}>
+        <ActivityIndicator accessibilityLabel="Loading travel history" color={theme.colors.text} />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.container}>
-      {hasError ? (
-        <>
-          <Text accessibilityRole="alert" style={[styles.message, { color: theme.colors.text }]}>
-            Your travel history couldn&apos;t load.
-          </Text>
+      <Text accessibilityRole="alert" style={[styles.message, { color: theme.colors.text }]}>
+        {isCorrupt
+          ? "Your saved travel history is damaged."
+          : "Your travel history couldn't load."}
+      </Text>
+      {isConfirming ? (
+        <Text style={{ color: theme.colors.textMuted, textAlign: "center" }}>
+          This permanently removes the saved country statuses on this device.
+        </Text>
+      ) : null}
+      <View style={styles.actions}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={isConfirming ? () => setConfirmDiscard(false) : retryLoad}
+          style={buttonStyle}
+        >
+          <Text style={{ color: theme.colors.text }}>{isConfirming ? "Cancel" : "Try again"}</Text>
+        </Pressable>
+        {isCorrupt ? (
           <Pressable
             accessibilityRole="button"
-            onPress={onRetry}
-            style={[
-              styles.button,
-              { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
-            ]}
+            onPress={() => {
+              if (confirmDiscard) {
+                discardCorruptHistory();
+                setConfirmDiscard(false);
+              } else {
+                setConfirmDiscard(true);
+              }
+            }}
+            style={buttonStyle}
           >
-            <Text style={{ color: theme.colors.text }}>Try again</Text>
+            <Text style={{ color: theme.colors.warning }}>
+              {confirmDiscard ? "Discard saved history" : "Start over"}
+            </Text>
           </Pressable>
-        </>
-      ) : (
-        <ActivityIndicator accessibilityLabel="Loading travel history" color={theme.colors.text} />
-      )}
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -48,6 +78,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     textAlign: "center",
+  },
+  actions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 12,
+    justifyContent: "center",
   },
   button: {
     alignItems: "center",

@@ -1,15 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
-import { getStoredCountryStatuses, setStoredCountryStatuses } from "../storage/countryStatusStorage";
+import {
+  CorruptCountryStatusesError,
+  getStoredCountryStatuses,
+  setStoredCountryStatuses,
+} from "../storage/countryStatusStorage";
 import type { CountryStatus, CountryStatusMap } from "../theme/types";
 
-type LoadState = "loading" | "ready" | "error";
+type LoadState = "loading" | "ready" | "error" | "corrupt";
 
 interface CountryStatusesContextValue {
   statuses: CountryStatusMap;
   loadState: LoadState;
   retryLoad: () => void;
+  discardCorruptHistory: () => void;
   setCountryStatus: (code: string, status: CountryStatus) => Promise<void>;
 }
 
@@ -18,14 +23,14 @@ const CountryStatusesContext = createContext<CountryStatusesContextValue | null>
 export function CountryStatusesProvider({ children }: { children: ReactNode }) {
   const [statuses, setStatuses] = useState<CountryStatusMap>({});
   const [loadState, setLoadState] = useState<LoadState>("loading");
-  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [loadRequest, setLoadRequest] = useState({ discardCorrupt: false });
   const loadedStatusesRef = useRef<CountryStatusMap | null>(null);
   const persistenceQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let isMounted = true;
 
-    getStoredCountryStatuses().then(
+    getStoredCountryStatuses(loadRequest).then(
       (storedStatuses) => {
         if (isMounted) {
           loadedStatusesRef.current = storedStatuses;
@@ -33,9 +38,9 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
           setLoadState("ready");
         }
       },
-      () => {
+      (error: unknown) => {
         if (isMounted) {
-          setLoadState("error");
+          setLoadState(error instanceof CorruptCountryStatusesError ? "corrupt" : "error");
         }
       },
     );
@@ -43,12 +48,19 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
     return () => {
       isMounted = false;
     };
-  }, [loadAttempt]);
+  }, [loadRequest]);
 
   const retryLoad = useCallback(() => {
-    if (loadState === "error") {
+    if (loadState === "error" || loadState === "corrupt") {
       setLoadState("loading");
-      setLoadAttempt((attempt) => attempt + 1);
+      setLoadRequest({ discardCorrupt: false });
+    }
+  }, [loadState]);
+
+  const discardCorruptHistory = useCallback(() => {
+    if (loadState === "corrupt") {
+      setLoadState("loading");
+      setLoadRequest({ discardCorrupt: true });
     }
   }, [loadState]);
 
@@ -80,8 +92,8 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ statuses, loadState, retryLoad, setCountryStatus }),
-    [statuses, loadState, retryLoad, setCountryStatus],
+    () => ({ statuses, loadState, retryLoad, discardCorruptHistory, setCountryStatus }),
+    [statuses, loadState, retryLoad, discardCorruptHistory, setCountryStatus],
   );
 
   return <CountryStatusesContext.Provider value={value}>{children}</CountryStatusesContext.Provider>;

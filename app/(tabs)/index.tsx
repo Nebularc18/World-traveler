@@ -17,7 +17,7 @@ const isWeb = Platform.OS === "web";
 
 export default function MapScreen() {
   const { isHydrated: isThemeHydrated, theme } = useThemePreference();
-  const { loadState, retryLoad, statuses, setCountryStatus } = useCountryStatuses();
+  const { loadState, statuses, setCountryStatus } = useCountryStatuses();
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [isBrowsing, setIsBrowsing] = useState(false);
   const showCountryList = isWeb || isBrowsing;
@@ -49,7 +49,7 @@ export default function MapScreen() {
       style={[styles.screen, { backgroundColor: showCountryList ? colors.background : colors.mapOcean }]}
     >
       {loadState !== "ready" || !isThemeHydrated ? (
-        <CountryStatusLoadState hasError={loadState === "error"} onRetry={retryLoad} />
+        <CountryStatusLoadState />
       ) : (
         <View style={styles.screen}>
           {!isWeb ? (

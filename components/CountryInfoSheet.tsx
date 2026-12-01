@@ -73,6 +73,7 @@ export function CountryInfoSheet({
 
   return (
     <Modal
+      aria-label={`${country.name} travel status`}
       animationType="none"
       onRequestClose={() => {
         if (!isWriting) {

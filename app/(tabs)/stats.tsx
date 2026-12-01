@@ -11,13 +11,13 @@ import { calculateTravelStats, formatPercentage } from "../../utils/stats";
 
 export default function StatsScreen() {
   const { theme } = useThemePreference();
-  const { statuses, loadState, retryLoad } = useCountryStatuses();
+  const { statuses, loadState } = useCountryStatuses();
   const stats = useMemo(() => calculateTravelStats(countries, statuses), [statuses]);
 
   if (loadState !== "ready") {
     return (
       <SafeAreaView style={[styles.screen, { backgroundColor: theme.colors.background }]} edges={["top"]}>
-        <CountryStatusLoadState hasError={loadState === "error"} onRetry={retryLoad} />
+        <CountryStatusLoadState />
       </SafeAreaView>
     );
   }
