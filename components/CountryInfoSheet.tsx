@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useThemePreference } from "../hooks/useThemePreference";
-import { getCountryStatusColor, getCountryStatusLabel } from "../utils/countryHelpers";
+import { getCountryStatusLabel } from "../utils/countryHelpers";
 import type { CountryRecord } from "../data/countries";
 import type { CountryStatus } from "../theme/types";
 
@@ -12,6 +12,7 @@ interface CountryInfoSheetProps {
   country: CountryRecord;
   status: CountryStatus;
   onClose: () => void;
+  onShowOnMap?: () => void;
   onSelectStatus: (status: CountryStatus) => Promise<void>;
 }
 
@@ -39,36 +40,22 @@ const actionOptions = COUNTRY_STATUS_ORDER.map((value) => ({
   value,
 }));
 
-function getBadgeTextColor(backgroundColor: string, defaultColor: string, inverseColor: string) {
-  const normalizedColor = backgroundColor.replace("#", "");
-
-  if (!/^[0-9a-fA-F]{6}$/.test(normalizedColor)) {
-    return inverseColor;
-  }
-
-  const red = Number.parseInt(normalizedColor.slice(0, 2), 16);
-  const green = Number.parseInt(normalizedColor.slice(2, 4), 16);
-  const blue = Number.parseInt(normalizedColor.slice(4, 6), 16);
-  const luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
-
-  return luminance > 0.6 ? defaultColor : inverseColor;
-}
-
 export function CountryInfoSheet({
   country,
   status,
   onClose,
+  onShowOnMap,
   onSelectStatus,
 }: CountryInfoSheetProps) {
   const { theme } = useThemePreference();
   const insets = useSafeAreaInsets();
   const [pendingStatus, setPendingStatus] = useState<CountryStatus | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
-  const badgeBackgroundColor = getCountryStatusColor(theme, status);
-  const badgeTextColor =
-    status === "unmarked"
-      ? theme.colors.text
-      : getBadgeTextColor(badgeBackgroundColor, theme.colors.background, theme.colors.surface);
+  const badgeBackgroundColor = {
+    unmarked: theme.colors.cardAlt,
+    visited: theme.colors.successSoft,
+    wishlisted: theme.colors.warningSoft,
+  }[status];
   const isWriting = pendingStatus !== null;
 
   return (
@@ -82,20 +69,20 @@ export function CountryInfoSheet({
       }}
       transparent
     >
-      <View style={styles.modalRoot}>
+      <View style={[styles.modalRoot, { paddingTop: insets.top }]}>
         <Pressable
           accessible={false}
           onPress={isWriting ? undefined : onClose}
           style={[styles.backdrop, { backgroundColor: theme.colors.overlay }]}
         />
-        <View
+        <ScrollView
           accessibilityViewIsModal
+          contentContainerStyle={[styles.sheetContent, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}
           style={[
             styles.sheet,
             {
               backgroundColor: theme.colors.surface,
               borderColor: theme.colors.border,
-              paddingBottom: Math.max(insets.bottom + 16, 24),
             },
           ]}
         >
@@ -118,7 +105,7 @@ export function CountryInfoSheet({
                 <Text
                   style={[
                     styles.badgeText,
-                    { color: badgeTextColor },
+                    { color: theme.colors.text },
                   ]}
                 >
                   {getCountryStatusLabel(status)}
@@ -143,6 +130,17 @@ export function CountryInfoSheet({
               </Pressable>
             </View>
           </View>
+          {onShowOnMap ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={isWriting}
+              onPress={onShowOnMap}
+              style={[styles.mapAction, isWriting && styles.disabled]}
+            >
+              <MaterialCommunityIcons color={theme.colors.primary} name="map-marker-outline" size={20} />
+              <Text style={[styles.actionLabel, { color: theme.colors.primary }]}>Show on map</Text>
+            </Pressable>
+          ) : null}
 
           <View style={styles.actions}>
             {actionOptions.map((option) => {
@@ -191,7 +189,7 @@ export function CountryInfoSheet({
               Couldn&apos;t save the status. Try again.
             </Text>
           ) : null}
-        </View>
+        </ScrollView>
       </View>
     </Modal>
   );
@@ -211,11 +209,15 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
     borderWidth: 1,
     borderBottomWidth: 0,
-    gap: 24,
+    flexGrow: 0,
+    maxHeight: "100%",
     maxWidth: 720,
+    width: "100%",
+  },
+  sheetContent: {
+    gap: 20,
     paddingHorizontal: 24,
     paddingTop: 22,
-    width: "100%",
   },
   header: {
     alignItems: "flex-start",
@@ -269,4 +271,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
   },
+  mapAction: {
+    alignItems: "center",
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    gap: 8,
+    minHeight: 44,
+  },
+  disabled: { opacity: 0.6 },
 });

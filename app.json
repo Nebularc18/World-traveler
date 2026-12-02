@@ -7,11 +7,6 @@
     "scheme": "worldtraveler",
     "icon": "./assets/world-traveler-icon.png",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./assets/world-traveler-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#0A1824"
-    },
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.hampu.worldtraveler"
@@ -31,6 +26,15 @@
       "expo-router",
       "expo-dev-client",
       "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/world-traveler-icon.png",
+          "imageWidth": 144,
+          "resizeMode": "contain",
+          "backgroundColor": "#0A1824"
+        }
+      ],
       "@maplibre/maplibre-react-native"
     ],
     "experiments": {

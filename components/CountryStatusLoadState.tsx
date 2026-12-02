@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 import { useCountryStatuses } from "../hooks/useCountryStatuses";
 import { useThemePreference } from "../hooks/useThemePreference";
 
-export function CountryStatusLoadState() {
+export function CountryStatusLoadState({ onBack }: { onBack?: () => void } = {}) {
   const { theme } = useThemePreference();
   const { loadState, retryLoad, discardCorruptHistory } = useCountryStatuses();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
@@ -14,11 +14,17 @@ export function CountryStatusLoadState() {
     styles.button,
     { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
   ];
+  const backButton = onBack ? (
+    <Pressable accessibilityRole="button" onPress={onBack} style={buttonStyle}>
+      <Text style={{ color: theme.colors.text }}>Go back</Text>
+    </Pressable>
+  ) : null;
 
   if (loadState === "loading" || loadState === "ready") {
     return (
       <View style={styles.container}>
         <ActivityIndicator accessibilityLabel="Loading travel history" color={theme.colors.text} />
+        {backButton}
       </View>
     );
   }
@@ -61,6 +67,7 @@ export function CountryStatusLoadState() {
             </Text>
           </Pressable>
         ) : null}
+        {backButton}
       </View>
     </View>
   );

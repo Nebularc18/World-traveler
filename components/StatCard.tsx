@@ -1,4 +1,5 @@
-import { StyleSheet, Text, View } from "react-native";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useThemePreference } from "../hooks/useThemePreference";
 
@@ -6,26 +7,41 @@ interface StatCardProps {
   label: string;
   value: string;
   detail: string;
+  onPress?: () => void;
 }
 
-export function StatCard({ label, value, detail }: StatCardProps) {
+export function StatCard({ label, value, detail, onPress }: StatCardProps) {
   const { theme } = useThemePreference();
+  const cardStyle = [
+    styles.card,
+    {
+      backgroundColor: theme.colors.card,
+      borderColor: theme.colors.border,
+      shadowColor: theme.colors.shadow,
+    },
+  ];
 
-  return (
-    <View
-      style={[
-        styles.card,
-        {
-          backgroundColor: theme.colors.card,
-          borderColor: theme.colors.border,
-          shadowColor: theme.colors.shadow,
-        },
-      ]}
-    >
-      <Text style={[styles.label, { color: theme.colors.textMuted }]}>{label}</Text>
+  const content = (
+    <>
+      <View style={styles.heading}>
+        <Text style={[styles.label, { color: theme.colors.textMuted }]}>{label}</Text>
+        {onPress ? <MaterialCommunityIcons color={theme.colors.textMuted} name="chevron-right" size={18} /> : null}
+      </View>
       <Text style={[styles.value, { color: theme.colors.text }]}>{value}</Text>
       <Text style={[styles.detail, { color: theme.colors.textMuted }]}>{detail}</Text>
-    </View>
+    </>
+  );
+  return onPress ? (
+    <Pressable
+      accessibilityHint="Opens the filtered country list"
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [cardStyle, pressed && styles.pressed]}
+    >
+      {content}
+    </Pressable>
+  ) : (
+    <View style={cardStyle}>{content}</View>
   );
 }
 
@@ -42,7 +58,14 @@ const styles = StyleSheet.create({
     shadowRadius: 20,
     elevation: 2,
   },
+  heading: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  pressed: { opacity: 0.7 },
   label: {
+    flexShrink: 1,
     fontSize: 13,
     fontWeight: "600",
     letterSpacing: 0.4,

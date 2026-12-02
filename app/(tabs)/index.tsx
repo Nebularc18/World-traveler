@@ -1,5 +1,5 @@
 import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { BackHandler, Keyboard, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -16,10 +16,13 @@ import { getCountryByCode } from "../../utils/countryHelpers";
 const isWeb = Platform.OS === "web";
 
 export default function MapScreen() {
+  const router = useRouter();
+  const { mapCountry } = useLocalSearchParams<{ mapCountry?: string }>();
   const { isHydrated: isThemeHydrated, theme } = useThemePreference();
   const { loadState, statuses, setCountryStatus } = useCountryStatuses();
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const [isBrowsing, setIsBrowsing] = useState(false);
+  const [focusTarget, setFocusTarget] = useState<{ code: string } | null>(null);
   const showCountryList = isWeb || isBrowsing;
   const selectedCountry = getCountryByCode(selectedCode);
   const { colors } = theme;
@@ -28,6 +31,27 @@ export default function MapScreen() {
     Keyboard.dismiss();
     setIsBrowsing(false);
   }, []);
+
+  const showOnMap = useCallback((code: string) => {
+    closeCountryList();
+    setSelectedCode(null);
+    setFocusTarget({ code });
+  }, [closeCountryList]);
+
+  const selectMapCountry = useCallback((code: string) => {
+    setFocusTarget(null);
+    setSelectedCode(code);
+  }, []);
+  const clearMapFocus = useCallback(() => setFocusTarget(null), []);
+
+  useFocusEffect(
+    useCallback(() => {
+      if (!isWeb && typeof mapCountry === "string" && getCountryByCode(mapCountry)) {
+        showOnMap(mapCountry);
+        router.setParams({ mapCountry: undefined });
+      }
+    }, [mapCountry, router, showOnMap]),
+  );
 
   useFocusEffect(
     useCallback(() => {
@@ -60,9 +84,11 @@ export default function MapScreen() {
               style={styles.screen}
             >
               <WorldMap
+                focusTarget={focusTarget}
                 immersive
-                onCountryPress={setSelectedCode}
-                selectedCode={selectedCode}
+                onCountryPress={selectMapCountry}
+                onReset={clearMapFocus}
+                selectedCode={selectedCode ?? focusTarget?.code ?? null}
                 statuses={statuses}
               />
               <Pressable
@@ -99,6 +125,7 @@ export default function MapScreen() {
               country={selectedCountry}
               onClose={() => setSelectedCode(null)}
               onSelectStatus={(status) => setCountryStatus(selectedCountry.code, status)}
+              onShowOnMap={isWeb ? undefined : () => showOnMap(selectedCountry.code)}
               status={statuses[selectedCountry.code] ?? "unmarked"}
             />
           ) : null}

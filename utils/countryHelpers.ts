@@ -2,7 +2,7 @@ import { countriesByCode } from "../data/countries";
 import type { AppTheme, CountryStatus } from "../theme/types";
 
 export function getCountryByCode(code: string | null | undefined) {
-  if (!code) {
+  if (!code || !Object.hasOwn(countriesByCode, code)) {
     return null;
   }
 

@@ -1,5 +1,7 @@
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import { useMemo } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { CountryStatusLoadState } from "../../components/CountryStatusLoadState";
@@ -10,6 +12,7 @@ import { useThemePreference } from "../../hooks/useThemePreference";
 import { calculateTravelStats, formatPercentage } from "../../utils/stats";
 
 export default function StatsScreen() {
+  const router = useRouter();
   const { theme } = useThemePreference();
   const { statuses, loadState } = useCountryStatuses();
   const stats = useMemo(() => calculateTravelStats(countries, statuses), [statuses]);
@@ -36,11 +39,13 @@ export default function StatsScreen() {
           <StatCard
             detail={`${formatPercentage(stats.visitedPercentage)} of tracked countries`}
             label="Visited"
+            onPress={() => router.push({ pathname: "/countries", params: { filter: "visited" } })}
             value={String(stats.visitedCount)}
           />
           <StatCard
             detail={`${formatPercentage(stats.wishlistedPercentage)} of tracked countries`}
             label="Wishlist"
+            onPress={() => router.push({ pathname: "/countries", params: { filter: "wishlisted" } })}
             value={String(stats.wishlistedCount)}
           />
           <StatCard
@@ -67,7 +72,13 @@ export default function StatsScreen() {
           <Text style={[styles.breakdownTitle, { color: theme.colors.text }]}>By continent</Text>
           <View style={styles.breakdownList}>
             {stats.breakdown.map((item) => (
-              <View key={item.continent} style={styles.breakdownRow}>
+              <Pressable
+                accessibilityHint="Opens the country list for this continent"
+                accessibilityRole="button"
+                key={item.continent}
+                onPress={() => router.push({ pathname: "/countries", params: { continent: item.continent } })}
+                style={({ pressed }) => [styles.breakdownRow, pressed && styles.pressed]}
+              >
                 <View style={styles.breakdownLabelBlock}>
                   <Text style={[styles.breakdownLabel, { color: theme.colors.text }]}>
                     {item.continent}
@@ -84,7 +95,8 @@ export default function StatsScreen() {
                     {item.wishlistedCount} wishlisted
                   </Text>
                 </View>
-              </View>
+                <MaterialCommunityIcons color={theme.colors.textMuted} name="chevron-right" size={18} />
+              </Pressable>
             ))}
           </View>
         </View>
@@ -135,9 +147,13 @@ const styles = StyleSheet.create({
   breakdownRow: {
     alignItems: "center",
     flexDirection: "row",
+    gap: 8,
     justifyContent: "space-between",
+    minHeight: 44,
   },
+  pressed: { opacity: 0.7 },
   breakdownLabelBlock: {
+    flex: 1,
     gap: 2,
   },
   breakdownLabel: {

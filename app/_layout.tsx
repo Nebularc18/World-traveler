@@ -1,31 +1,53 @@
 import { ThemeProvider } from "@react-navigation/native";
-import { Stack } from "expo-router";
+import { SplashScreen, Stack, useNavigationContainerRef } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
-import { StyleSheet } from "react-native";
+import { useEffect, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import * as SystemUI from "expo-system-ui";
 
+import { CountryStatusNotice } from "../components/CountryStatusNotice";
 import { CountryStatusesProvider } from "../hooks/useCountryStatuses";
 import { ThemePreferenceProvider, useThemePreference } from "../hooks/useThemePreference";
 import { toNavigationTheme } from "../theme";
 
+void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
 function RootNavigation() {
   const { theme } = useThemePreference();
+  const navigation = useNavigationContainerRef();
+  const [hasLayout, setHasLayout] = useState(false);
 
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(theme.colors.background).catch(() => undefined);
   }, [theme.colors.background]);
 
+  useEffect(() => {
+    if (!hasLayout) {
+      return;
+    }
+    if (navigation.isReady()) {
+      SplashScreen.hide();
+      return;
+    }
+    return navigation.addListener("ready", SplashScreen.hide);
+  }, [hasLayout, navigation]);
+
   return (
     <ThemeProvider value={toNavigationTheme(theme)}>
-      <StatusBar style={theme.isDark ? "light" : "dark"} />
-      <Stack
-        screenOptions={{
-          headerShown: false,
-          contentStyle: { backgroundColor: theme.colors.background },
-        }}
-      />
+      <View
+        onLayout={() => setHasLayout(true)}
+        style={[styles.root, { backgroundColor: theme.colors.background }]}
+      >
+        <StatusBar style={theme.isDark ? "light" : "dark"} />
+        <Stack
+          screenOptions={{
+            headerShown: false,
+            contentStyle: { backgroundColor: theme.colors.background },
+          }}
+        />
+        <CountryStatusNotice />
+      </View>
     </ThemeProvider>
   );
 }
