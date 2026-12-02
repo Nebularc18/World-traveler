@@ -5,10 +5,11 @@ World Traveler is an Expo React Native app for tracking where you have been and 
 ## Features
 
 - Interactive MapLibre world map on iOS and Android with pinch zoom, pan, a status legend, and a reset button.
-- Searchable country list with status filters on mobile and web.
+- Searchable country list with common name aliases and status filters on mobile and web.
 - Country status tracking for `visited`, `wishlist`, and `unmarked`.
-- Local persistence with AsyncStorage.
-- Travel stats by total countries and continent.
+- Local persistence with AsyncStorage on mobile and IndexedDB on web, with updates shared across browser tabs.
+- Travel history backup and restore from Settings.
+- Travel stats with country lists for visited, wishlist, and continent totals.
 - Light, dark, and system theme preferences.
 - Expo Router tab navigation.
 - Generated local world map data for UN member and observer states, plus Antarctica.

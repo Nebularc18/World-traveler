@@ -11,53 +11,53 @@ import {
 } from "react-native";
 
 import { countries } from "../data/countries";
+import type { ContinentKey } from "../data/continents";
 import { useThemePreference } from "../hooks/useThemePreference";
 import type { CountryStatus, CountryStatusMap } from "../theme/types";
 import { getCountryStatusColor, getCountryStatusLabel } from "../utils/countryHelpers";
+import { normalizeCountrySearch, rankCountrySearch } from "../utils/countrySearch";
 
-const filters: { label: string; value: "all" | CountryStatus }[] = [
+export type CountryListFilter = "all" | CountryStatus;
+
+const filters: { label: string; value: CountryListFilter }[] = [
   { label: "All", value: "all" },
   { label: "Visited", value: "visited" },
   { label: "Wishlist", value: "wishlisted" },
   { label: "Unmarked", value: "unmarked" },
 ];
 
-function normalizeSearch(value: string) {
-  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-}
-
 interface CountryListProps {
+  continent?: ContinentKey;
+  initialFilter?: CountryListFilter;
   onBack?: () => void;
   onCountryPress: (code: string) => void;
   statuses: CountryStatusMap;
 }
 
-export function CountryList({ onBack, onCountryPress, statuses }: CountryListProps) {
+export function CountryList({ continent, initialFilter = "all", onBack, onCountryPress, statuses }: CountryListProps) {
   const { theme } = useThemePreference();
   const { colors } = theme;
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<(typeof filters)[number]["value"]>("all");
-  const search = normalizeSearch(query.trim());
-  const results = useMemo(
-    () =>
-      countries.filter((country) => {
-        const status = statuses[country.code] ?? "unmarked";
-        return (
-          (filter === "all" || filter === status) &&
-          (normalizeSearch(country.name).includes(search) ||
-            country.code.toLowerCase() === search ||
-            country.code3.toLowerCase() === search)
-        );
-      }),
-    [filter, search, statuses],
-  );
+  const [filter, setFilter] = useState(initialFilter);
+  const search = normalizeCountrySearch(query);
+  const results = useMemo(() => {
+    const matches = countries.flatMap((country) => {
+      const status = statuses[country.code] ?? "unmarked";
+      if ((continent && country.continent !== continent) || (filter !== "all" && filter !== status)) {
+        return [];
+      }
+      const rank = rankCountrySearch(country, search);
+      return rank < 0 ? [] : [{ country, rank }];
+    });
+    return matches.sort((left, right) => left.rank - right.rank).map(({ country }) => country);
+  }, [continent, filter, search, statuses]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <View style={styles.header}>
         {onBack ? (
           <Pressable
-            accessibilityLabel="Back to map"
+            accessibilityLabel="Go back"
             accessibilityRole="button"
             onPress={onBack}
             style={[styles.backButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
@@ -66,7 +66,7 @@ export function CountryList({ onBack, onCountryPress, statuses }: CountryListPro
           </Pressable>
         ) : null}
         <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-          Countries
+          {continent ?? "Countries"}
         </Text>
       </View>
 

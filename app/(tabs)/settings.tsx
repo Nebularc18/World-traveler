@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { ThemePreviewCard } from "../../components/ThemePreviewCard";
+import { TravelBackupSettings } from "../../components/TravelBackupSettings";
 import { useThemePreference } from "../../hooks/useThemePreference";
 import type { ThemePreference } from "../../theme/types";
 
@@ -19,7 +20,7 @@ const themeOptions: { title: string; description: string; value: ThemePreference
   },
   {
     title: "Dark",
-    description: "Night-map contrast tuned for tabs, cards, and the SVG map controls.",
+    description: "A darker palette for the map and app.",
     value: "dark",
   },
 ];
@@ -51,10 +52,6 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: theme.colors.text }]}>Appearance</Text>
-          <Text style={[styles.subtitle, { color: theme.colors.textMuted }]}>
-            Theme preference is stored locally now, with the storage layer isolated so sync can be
-            added later without rewriting screen logic.
-          </Text>
         </View>
 
         <View style={styles.options}>
@@ -72,6 +69,7 @@ export default function SettingsScreen() {
         {themeError ? (
           <Text style={[styles.errorText, { color: theme.colors.warning }]}>{themeError}</Text>
         ) : null}
+        <TravelBackupSettings />
       </ScrollView>
     </SafeAreaView>
   );
@@ -92,10 +90,6 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 30,
     fontWeight: "800",
-  },
-  subtitle: {
-    fontSize: 15,
-    lineHeight: 22,
   },
   options: {
     gap: 14,

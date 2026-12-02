@@ -12,17 +12,20 @@ import {
   type StyleSpecification,
 } from "@maplibre/maplibre-react-native";
 import type { DataDrivenPropertyValueSpecification } from "@maplibre/maplibre-gl-style-spec";
-import { forwardRef, memo, useCallback, useImperativeHandle, useMemo, useRef } from "react";
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { type NativeSyntheticEvent, Pressable, StyleSheet, View } from "react-native";
 
 import { WORLD_MAP_GEOJSON } from "../data/worldMap";
 import { useThemePreference } from "../hooks/useThemePreference";
 import type { CountryStatusMap } from "../theme/types";
+import { getCountryMapBounds } from "../utils/countryMapBounds";
 
 interface WorldMapProps {
   selectedCode: string | null;
   statuses: CountryStatusMap;
   onCountryPress: (code: string) => void;
+  focusTarget?: { code: string } | null;
+  onReset?: () => void;
   immersive?: boolean;
   showResetButton?: boolean;
 }
@@ -35,7 +38,7 @@ export interface WorldMapHandle {
 
 const WORLD_BOUNDS: LngLatBounds = [-180, -85, 180, 85];
 const MIN_ZOOM = 0;
-const MAX_ZOOM = 8;
+const MAX_ZOOM = 12;
 const ZOOM_STEP = 0.75;
 const SOURCE_ID = "world-countries";
 const COUNTRY_FILL_LAYER_ID = "country-fills";
@@ -149,6 +152,8 @@ function WorldMapComponent(
     selectedCode,
     statuses,
     onCountryPress,
+    focusTarget,
+    onReset,
     immersive = false,
     showResetButton = true,
   }: WorldMapProps,
@@ -157,6 +162,21 @@ function WorldMapComponent(
   const { theme } = useThemePreference();
   const cameraRef = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
+  const [isMapReady, setIsMapReady] = useState(false);
+
+  useEffect(() => {
+    if (!isMapReady || !focusTarget) {
+      return;
+    }
+    const feature = WORLD_MAP_GEOJSON.features.find(({ properties }) => properties.code === focusTarget.code);
+    const bounds = feature && getCountryMapBounds(focusTarget.code, feature.geometry);
+    if (bounds) {
+      cameraRef.current?.fitBounds(bounds, {
+        duration: 450,
+        padding: { top: 72, right: 24, bottom: 88, left: 24 },
+      });
+    }
+  }, [focusTarget, isMapReady]);
 
   const mapStyle = useMemo(() => buildBlankMapStyle(theme.colors.mapOcean), [theme.colors.mapOcean]);
   const fillColor = useMemo(
@@ -247,6 +267,7 @@ function WorldMapComponent(
         dragPan
         logo={false}
         mapStyle={mapStyle}
+        onDidFinishLoadingMap={() => setIsMapReady(true)}
         ref={mapRef}
         scaleBar={false}
         style={styles.map}
@@ -294,7 +315,10 @@ function WorldMapComponent(
           accessibilityLabel="Reset map view"
           accessibilityRole="button"
           accessible
-          onPress={resetView}
+          onPress={() => {
+            resetView();
+            onReset?.();
+          }}
           style={[
             styles.resetButton,
             {

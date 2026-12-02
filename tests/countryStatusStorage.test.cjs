@@ -1,22 +1,8 @@
 const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
 const { test } = require("node:test");
-const { compileFunction } = require("node:vm");
-const ts = require("typescript");
+const { loadTypeScript } = require("./loadTypeScript.cjs");
 
 const storageFile = require.resolve("../storage/countryStatusStorage.ts");
-const storageModule = compileFunction(
-  ts.transpileModule(readFileSync(storageFile, "utf8"), {
-    compilerOptions: {
-      esModuleInterop: true,
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2022,
-    },
-    fileName: storageFile,
-  }).outputText,
-  ["require", "exports"],
-  { filename: storageFile },
-);
 
 function setup(t, value) {
   const asyncStorage = {
@@ -28,13 +14,7 @@ function setup(t, value) {
       value = nextValue;
     }),
   };
-  const exports = {};
-
-  // Keep the production adapter under test and replace only the native dependency.
-  storageModule((name) => {
-    assert.equal(name, "@react-native-async-storage/async-storage");
-    return asyncStorage;
-  }, exports);
+  const exports = loadTypeScript(storageFile, { "@react-native-async-storage/async-storage": asyncStorage });
 
   return { ...exports, asyncStorage, storedValue: () => value };
 }
@@ -110,4 +90,18 @@ test("discard preserves valid history restored since the corrupt read", async (t
   await asyncStorage.setItem("world-traveler/country-statuses", '{"FR":"wishlisted"}');
   assert.deepEqual(await getStoredCountryStatuses({ discardCorrupt: true }), { FR: "wishlisted" });
   assert.equal(asyncStorage.removeItem.mock.callCount(), 0);
+});
+
+test("restoring damaged history keeps the original when the replacement fails", async (t) => {
+  const original = "broken JSON";
+  const { storedValue, updateStoredCountryStatuses, asyncStorage } = setup(t, original);
+  asyncStorage.setItem.mock.mockImplementationOnce(async () => {
+    throw new Error("Write failed");
+  });
+
+  const merge = (current) => ({ ...current, GB: "visited" });
+  await assert.rejects(updateStoredCountryStatuses(merge, { recoverCorrupt: true }), /Write failed/);
+  assert.equal(storedValue(), original);
+  assert.deepEqual(await updateStoredCountryStatuses(merge, { recoverCorrupt: true }), { GB: "visited" });
+  assert.equal(storedValue(), '{"GB":"visited"}');
 });

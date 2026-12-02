@@ -9,6 +9,8 @@ interface WorldMapProps {
   selectedCode: string | null;
   statuses: CountryStatusMap;
   onCountryPress: (code: string) => void;
+  focusTarget?: { code: string } | null;
+  onReset?: () => void;
   immersive?: boolean;
   showResetButton?: boolean;
 }
