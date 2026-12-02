@@ -72,24 +72,44 @@ test("undo restores the prior status while keeping changes from another tab", as
   const { openTab } = setup('{"FR":"wishlisted"}');
   const first = openTab();
   const second = openTab();
-  const change = { code: "FR", previous: "wishlisted", status: "unmarked" };
-  await first.updateStoredCountryStatuses((current) => applyCountryStatus(current, change.code, change.status));
+  const saved = await first.updateStoredCountryStatuses((current) => applyCountryStatus(current, "FR", "unmarked"));
+  const change = { code: "FR", previous: "wishlisted", status: "unmarked", revision: saved.revisions.FR };
   await second.updateStoredCountryStatuses((current) => applyCountryStatus(current, "JP", "visited"));
 
-  assert.deepEqual(await first.updateStoredCountryStatuses((current) => revertCountryStatus(current, change)), {
+  const reverted = await first.updateStoredCountryStatuses(
+    (current, revisions) => revertCountryStatus(current, change, revisions.FR),
+  );
+  assert.deepEqual(reverted.statuses, {
     FR: "wishlisted",
     JP: "visited",
   });
 });
 
-test("undo leaves a newer status for the same country intact", async () => {
+test("undo leaves newer edits intact even when another tab restores the same value", async () => {
   const { openTab } = setup(null);
   const first = openTab();
   const second = openTab();
-  const change = { code: "FR", previous: "unmarked", status: "visited" };
-  await first.updateStoredCountryStatuses((current) => applyCountryStatus(current, change.code, change.status));
+  const saved = await first.updateStoredCountryStatuses((current) => applyCountryStatus(current, "FR", "visited"));
+  const change = { code: "FR", previous: "unmarked", status: "visited", revision: saved.revisions.FR };
   await second.updateStoredCountryStatuses((current) => applyCountryStatus(current, change.code, "wishlisted"));
-  assert.deepEqual(await first.updateStoredCountryStatuses((current) => revertCountryStatus(current, change)), {
-    FR: "wishlisted",
-  });
+  await second.updateStoredCountryStatuses((current) => applyCountryStatus(current, change.code, "visited"));
+  const reverted = await first.updateStoredCountryStatuses(
+    (current, revisions) => revertCountryStatus(current, change, revisions.FR),
+  );
+  assert.deepEqual(reverted.statuses, { FR: "visited" });
+  assert.notEqual(reverted.revisions.FR, change.revision);
+});
+
+test("restoring a backup invalidates an older Undo for the countries it includes", async () => {
+  const { openTab } = setup(null);
+  const first = openTab();
+  const second = openTab();
+  const saved = await first.updateStoredCountryStatuses((current) => applyCountryStatus(current, "FR", "visited"));
+  const change = { code: "FR", previous: "unmarked", status: "visited", revision: saved.revisions.FR };
+  await second.updateStoredCountryStatuses((current) => ({ ...current, FR: "visited" }), { refreshCodes: ["FR"] });
+  const result = await first.updateStoredCountryStatuses(
+    (current, revisions) => revertCountryStatus(current, change, revisions.FR),
+  );
+  assert.deepEqual(result.statuses, { FR: "visited" });
+  assert.notEqual(result.revisions.FR, change.revision);
 });

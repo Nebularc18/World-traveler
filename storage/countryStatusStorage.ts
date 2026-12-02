@@ -4,7 +4,11 @@ import type { CountryStatusMap } from "../theme/types";
 import {
   COUNTRY_STATUSES_KEY,
   CorruptCountryStatusesError,
+  EMPTY_COUNTRY_STATUS_SNAPSHOT,
   parseStoredCountryStatuses,
+  serializeCountryStatusSnapshot,
+  updateCountryStatusSnapshot,
+  type CountryStatusUpdateOptions,
   type UpdateCountryStatuses,
 } from "./countryStatusData";
 
@@ -13,9 +17,9 @@ export { CorruptCountryStatusesError } from "./countryStatusData";
 export async function getStoredCountryStatuses(
   { discardCorrupt = false } = {},
 ): Promise<CountryStatusMap> {
-  const statuses = parseStoredCountryStatuses(await AsyncStorage.getItem(COUNTRY_STATUSES_KEY));
-  if (statuses !== null) {
-    return statuses;
+  const snapshot = parseStoredCountryStatuses(await AsyncStorage.getItem(COUNTRY_STATUSES_KEY));
+  if (snapshot !== null) {
+    return snapshot.statuses;
   }
   if (!discardCorrupt) {
     throw new CorruptCountryStatusesError();
@@ -26,16 +30,16 @@ export async function getStoredCountryStatuses(
 
 export async function updateStoredCountryStatuses(
   update: UpdateCountryStatuses,
-  { recoverCorrupt = false } = {},
-): Promise<CountryStatusMap> {
+  { recoverCorrupt = false, refreshCodes }: CountryStatusUpdateOptions = {},
+) {
   const stored = parseStoredCountryStatuses(await AsyncStorage.getItem(COUNTRY_STATUSES_KEY));
   if (stored === null && !recoverCorrupt) {
     throw new CorruptCountryStatusesError();
   }
-  const current = stored ?? {};
-  const next = update(current);
+  const current = stored ?? EMPTY_COUNTRY_STATUS_SNAPSHOT;
+  const next = updateCountryStatusSnapshot(current, update, refreshCodes);
   if (stored === null || next !== current) {
-    await AsyncStorage.setItem(COUNTRY_STATUSES_KEY, JSON.stringify(next));
+    await AsyncStorage.setItem(COUNTRY_STATUSES_KEY, serializeCountryStatusSnapshot(next));
   }
   return next;
 }

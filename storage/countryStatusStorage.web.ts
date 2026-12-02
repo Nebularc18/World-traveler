@@ -2,7 +2,12 @@ import type { CountryStatusMap } from "../theme/types";
 import {
   COUNTRY_STATUSES_KEY,
   CorruptCountryStatusesError,
+  EMPTY_COUNTRY_STATUS_SNAPSHOT,
   parseStoredCountryStatuses,
+  serializeCountryStatusSnapshot,
+  updateCountryStatusSnapshot,
+  type CountryStatusSnapshot,
+  type CountryStatusUpdateOptions,
   type UpdateCountryStatuses,
 } from "./countryStatusData";
 
@@ -24,12 +29,12 @@ function openDatabase(): Promise<IDBDatabase> {
 
 async function accessStatuses(
   update?: UpdateCountryStatuses,
-  { recoverCorrupt = false } = {},
-): Promise<CountryStatusMap> {
+  { recoverCorrupt = false, refreshCodes }: CountryStatusUpdateOptions = {},
+) {
   const database = await openDatabase();
   try {
     const result = await new Promise<{
-      statuses: CountryStatusMap;
+      snapshot: CountryStatusSnapshot;
       changed: boolean;
       legacyValue: string | null;
     }>(
@@ -38,10 +43,10 @@ async function accessStatuses(
         const transaction = database.transaction(STORE_NAME, "readwrite");
         const store = transaction.objectStore(STORE_NAME);
         const request = store.get(RECORD_KEY);
-        let statuses: CountryStatusMap;
+        let snapshot: CountryStatusSnapshot;
         let changed = false;
         let legacyValue: string | null = null;
-        transaction.oncomplete = () => resolve({ statuses, changed, legacyValue });
+        transaction.oncomplete = () => resolve({ snapshot, changed, legacyValue });
         transaction.onabort = () => reject(transaction.error ?? new Error("Save was interrupted."));
 
         request.onsuccess = () => {
@@ -55,11 +60,11 @@ async function accessStatuses(
               throw new CorruptCountryStatusesError();
             }
 
-            const current = stored ?? {};
-            statuses = update ? update(current) : current;
-            changed = stored === null || statuses !== current;
+            const current = stored ?? EMPTY_COUNTRY_STATUS_SNAPSHOT;
+            snapshot = update ? updateCountryStatusSnapshot(current, update, refreshCodes) : current;
+            changed = stored === null || snapshot !== current;
             if (needsMigration || changed) {
-              store.put(JSON.stringify(statuses), RECORD_KEY);
+              store.put(serializeCountryStatusSnapshot(snapshot), RECORD_KEY);
             }
           } catch (error) {
             reject(error);
@@ -80,7 +85,7 @@ async function accessStatuses(
     if (result.changed) {
       notifyOtherTabs();
     }
-    return result.statuses;
+    return result.snapshot;
   } finally {
     database.close();
   }
@@ -100,14 +105,14 @@ function notifyOtherTabs() {
   }
 }
 
-export function getStoredCountryStatuses({ discardCorrupt = false } = {}): Promise<CountryStatusMap> {
-  return accessStatuses(undefined, { recoverCorrupt: discardCorrupt });
+export async function getStoredCountryStatuses({ discardCorrupt = false } = {}): Promise<CountryStatusMap> {
+  return (await accessStatuses(undefined, { recoverCorrupt: discardCorrupt })).statuses;
 }
 
 export function updateStoredCountryStatuses(
   update: UpdateCountryStatuses,
-  options?: { recoverCorrupt?: boolean },
-): Promise<CountryStatusMap> {
+  options?: CountryStatusUpdateOptions,
+) {
   return accessStatuses(update, options);
 }
 

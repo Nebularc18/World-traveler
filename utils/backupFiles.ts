@@ -14,23 +14,23 @@ export async function exportBackupFile(content: string): Promise<void> {
 
 export async function pickBackupFile(): Promise<string | null> {
   const { getDocumentAsync } = await import("expo-document-picker");
-  const result = await getDocumentAsync({ copyToCacheDirectory: true });
+  const result = await getDocumentAsync({ type: "application/json", copyToCacheDirectory: false });
   if (result.canceled) {
     return null;
   }
-  const { File } = await import("expo-file-system");
   const asset = result.assets[0];
-  const file = new File(asset.uri);
-  try {
-    if ((asset.size ?? file.size) > MAX_BACKUP_BYTES) {
-      throw new InvalidBackupError("This file is too large to be a World Traveler backup.");
-    }
-    return await file.text();
-  } finally {
-    try {
-      file.delete();
-    } catch {
-      // The picked copy is in the system cache and can be removed later.
-    }
+  if (asset.size !== undefined && asset.size > MAX_BACKUP_BYTES) {
+    throw new InvalidBackupError("This file is too large to be a World Traveler backup.");
   }
+
+  const { File } = await import("expo-file-system");
+  const file = new File(asset.uri);
+  const size = asset.size ?? file.size;
+  if (!Number.isFinite(size) || size <= 0) {
+    throw new InvalidBackupError("The backup is empty or its size could not be determined.");
+  }
+  if (size > MAX_BACKUP_BYTES) {
+    throw new InvalidBackupError("This file is too large to be a World Traveler backup.");
+  }
+  return file.text();
 }

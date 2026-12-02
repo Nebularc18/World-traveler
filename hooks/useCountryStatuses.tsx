@@ -87,9 +87,9 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
       queueStorage(async () => {
         const next = await updateStoredCountryStatuses(
           (current) => ({ ...current, ...backup }),
-          { recoverCorrupt: loadState === "corrupt" },
+          { recoverCorrupt: loadState === "corrupt", refreshCodes: Object.keys(backup) },
         );
-        setStatuses(next);
+        setStatuses(next.statuses);
         setRecentChange(null);
         setLoadState("ready");
       }),
@@ -104,9 +104,10 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
           previous = current[code] ?? "unmarked";
           return applyCountryStatus(current, code, status);
         });
-        setStatuses(next);
-        if (previous !== status) {
-          setRecentChange({ code, previous, status, id: ++changeId.current });
+        setStatuses(next.statuses);
+        const revision = next.revisions[code];
+        if (previous !== status && revision) {
+          setRecentChange({ code, previous, status, revision, id: ++changeId.current });
         }
       }),
     [queueStorage],
@@ -116,12 +117,12 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
     (change: SavedCountryStatusChange) =>
       queueStorage(async () => {
         let reverted = false;
-        const next = await updateStoredCountryStatuses((current) => {
-          const updated = revertCountryStatus(current, change);
+        const next = await updateStoredCountryStatuses((current, revisions) => {
+          const updated = revertCountryStatus(current, change, revisions[change.code]);
           reverted = updated !== current;
           return updated;
         });
-        setStatuses(next);
+        setStatuses(next.statuses);
         return reverted;
       }),
     [queueStorage],

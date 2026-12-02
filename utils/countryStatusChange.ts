@@ -4,6 +4,7 @@ export interface CountryStatusChange {
   code: string;
   previous: CountryStatus;
   status: CountryStatus;
+  revision: string;
 }
 
 export function applyCountryStatus(
@@ -23,8 +24,12 @@ export function applyCountryStatus(
   return updated;
 }
 
-export function revertCountryStatus(current: CountryStatusMap, change: CountryStatusChange) {
-  return (current[change.code] ?? "unmarked") === change.status
+export function revertCountryStatus(
+  current: CountryStatusMap,
+  change: CountryStatusChange,
+  revision: string | undefined,
+) {
+  return revision === change.revision && (current[change.code] ?? "unmarked") === change.status
     ? applyCountryStatus(current, change.code, change.previous)
     : current;
 }

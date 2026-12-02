@@ -102,6 +102,7 @@ test("restoring damaged history keeps the original when the replacement fails", 
   const merge = (current) => ({ ...current, GB: "visited" });
   await assert.rejects(updateStoredCountryStatuses(merge, { recoverCorrupt: true }), /Write failed/);
   assert.equal(storedValue(), original);
-  assert.deepEqual(await updateStoredCountryStatuses(merge, { recoverCorrupt: true }), { GB: "visited" });
-  assert.equal(storedValue(), '{"GB":"visited"}');
+  const snapshot = await updateStoredCountryStatuses(merge, { recoverCorrupt: true });
+  assert.deepEqual(snapshot.statuses, { GB: "visited" });
+  assert.deepEqual(JSON.parse(storedValue()), { GB: "visited", $revisions: snapshot.revisions });
 });
