@@ -42,10 +42,13 @@ export function MapLegend() {
 const styles = StyleSheet.create({
   container: {
     alignItems: "center",
-    borderRadius: 999,
+    borderRadius: 20,
     borderWidth: 1,
     flexDirection: "row",
-    gap: 16,
+    flexWrap: "wrap",
+    columnGap: 12,
+    justifyContent: "center",
+    rowGap: 6,
     paddingHorizontal: 14,
     paddingVertical: 10,
   },

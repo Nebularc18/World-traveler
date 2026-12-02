@@ -276,37 +276,22 @@ if (duplicateCountryMessages.length > 0) {
   );
 }
 
-const worldMapContents = `import type { ContinentKey } from "./continents";
-import type { FeatureCollection, Geometry } from "geojson";
+const worldMapContents = `import type { FeatureCollection, Geometry } from "geojson";
+import type { CountryRecord } from "./countries";
 
-export interface WorldMapCountry {
+export const WORLD_MAP_GEOJSON = ${JSON.stringify(worldMapGeoJson)} as FeatureCollection<Geometry, CountryRecord>;
+`;
+
+const countriesContents = `import type { ContinentKey } from "./continents";
+
+export interface CountryRecord {
   code: string;
   code3: string;
   name: string;
   continent: ContinentKey;
 }
 
-export type WorldMapCountryProperties = WorldMapCountry;
-
-export const WORLD_MAP_COUNTRIES: WorldMapCountry[] = ${JSON.stringify(allGeneratedCountries, null, 2)} as WorldMapCountry[];
-
-export const WORLD_MAP_GEOJSON = ${JSON.stringify(worldMapGeoJson)} as FeatureCollection<Geometry, WorldMapCountryProperties>;
-`;
-
-const countriesContents = `import { WORLD_MAP_COUNTRIES } from "./worldMap";
-import type { ContinentKey } from "./continents";
-
-export interface CountryRecord {
-  code: string;
-  name: string;
-  continent: ContinentKey;
-}
-
-export const countries: CountryRecord[] = WORLD_MAP_COUNTRIES.map(({ code, name, continent }) => ({
-  code,
-  name,
-  continent,
-}));
+export const countries: CountryRecord[] = ${JSON.stringify(allGeneratedCountries, null, 2)};
 
 export const countriesByCode: Record<string, CountryRecord> = Object.fromEntries(
   countries.map((country) => [country.code, country]),
@@ -318,5 +303,5 @@ fs.writeFileSync(path.join(outputDir, "worldMap.ts"), worldMapContents);
 fs.writeFileSync(path.join(outputDir, "countries.ts"), countriesContents);
 
 console.log(
-  `Generated ${allGeneratedCountries.length} countries into data/worldMap.ts`,
+  `Generated ${allGeneratedCountries.length} countries into data/countries.ts and data/worldMap.ts`,
 );

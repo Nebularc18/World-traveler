@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { CountryStatusLoadState } from "../../components/CountryStatusLoadState";
 import { StatCard } from "../../components/StatCard";
 import { countries } from "../../data/countries";
 import { useCountryStatuses } from "../../hooks/useCountryStatuses";
@@ -10,8 +11,16 @@ import { calculateTravelStats, formatPercentage } from "../../utils/stats";
 
 export default function StatsScreen() {
   const { theme } = useThemePreference();
-  const { statuses } = useCountryStatuses();
+  const { statuses, loadState } = useCountryStatuses();
   const stats = useMemo(() => calculateTravelStats(countries, statuses), [statuses]);
+
+  if (loadState !== "ready") {
+    return (
+      <SafeAreaView style={[styles.screen, { backgroundColor: theme.colors.background }]} edges={["top"]}>
+        <CountryStatusLoadState />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.colors.background }]} edges={["top"]}>
