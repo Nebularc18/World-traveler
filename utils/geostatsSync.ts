@@ -3,6 +3,7 @@ import type { CountryStatusMap } from "../theme/types";
 
 export const GEOSTATS_PAYLOAD_FORMAT = "geostats-world-traveler";
 export const GEOSTATS_PAYLOAD_VERSION = 1;
+export const DEFAULT_GEOSTATS_TIMEOUT_MS = 15_000;
 export const SUPPORTED_COUNTRY_CODES: ReadonlySet<string> = new Set(countries.map(({ code }) => code));
 
 export interface GeostatsSyncConfig {
@@ -98,6 +99,16 @@ export function normalizeRevisionTag(value: string | null | undefined): string |
   return trimmed.length > 0 ? trimmed : null;
 }
 
+function isLoopbackHostname(hostname: string): boolean {
+  const normalized = hostname.toLowerCase();
+  return (
+    normalized === "localhost" ||
+    normalized === "127.0.0.1" ||
+    normalized === "::1" ||
+    normalized === "[::1]"
+  );
+}
+
 export function validateGeostatsFeedUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
@@ -108,14 +119,25 @@ export function validateGeostatsFeedUrl(rawUrl: string): string {
   try {
     parsed = new URL(trimmed);
   } catch {
-    throw new GeostatsSyncError("invalid_url", "Enter a valid http:// or https:// feed URL.");
+    throw new GeostatsSyncError("invalid_url", "Enter a valid https:// feed URL.");
   }
 
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new GeostatsSyncError("invalid_url", "Feed URL must start with http:// or https://.");
+  if (parsed.protocol === "https:") {
+    return parsed.toString();
   }
 
-  return parsed.toString();
+  if (parsed.protocol === "http:" && isLoopbackHostname(parsed.hostname)) {
+    return parsed.toString();
+  }
+
+  if (parsed.protocol === "http:") {
+    throw new GeostatsSyncError(
+      "invalid_url",
+      "Remote Geostats feeds must use https://. Plain http:// is only allowed for localhost.",
+    );
+  }
+
+  throw new GeostatsSyncError("invalid_url", "Feed URL must use https:// (or http:// on localhost).");
 }
 
 export function isValidGeostatsFeedUrl(rawUrl: string): boolean {
@@ -271,6 +293,7 @@ export interface FetchGeostatsOptions {
   lastRevision: string | null;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export async function fetchGeostatsVisitedCountries({
@@ -279,6 +302,7 @@ export async function fetchGeostatsVisitedCountries({
   lastRevision,
   fetchImpl = fetch,
   signal,
+  timeoutMs = DEFAULT_GEOSTATS_TIMEOUT_MS,
 }: FetchGeostatsOptions): Promise<GeostatsFetchResult> {
   const validToken = validateGeostatsToken(token);
   const revision = normalizeRevisionTag(lastRevision);
@@ -292,65 +316,103 @@ export async function fetchGeostatsVisitedCountries({
     headers["If-None-Match"] = `"${revision}"`;
   }
 
-  let response: Response;
-  try {
-    response = await fetchImpl(requestUrl, {
-      method: "GET",
-      headers,
-      signal,
-    });
-  } catch {
-    throw new GeostatsSyncError(
-      "network_error",
-      "Couldn't reach Geostats. Check your connection and feed URL.",
-    );
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  let timedOut = false;
+  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+  const onCallerAbort = () => controller?.abort();
+
+  if (controller) {
+    if (signal?.aborted) {
+      controller.abort();
+    } else if (signal) {
+      signal.addEventListener("abort", onCallerAbort, { once: true });
+    }
+    if (timeoutMs > 0 && Number.isFinite(timeoutMs)) {
+      timeoutId = setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, timeoutMs);
+    }
   }
 
-  if (response.status === 304) {
+  const effectiveSignal = controller?.signal ?? signal;
+
+  try {
+    let response: Response;
+    try {
+      response = await fetchImpl(requestUrl, {
+        method: "GET",
+        headers,
+        signal: effectiveSignal,
+      });
+    } catch {
+      throw new GeostatsSyncError(
+        "network_error",
+        timedOut
+          ? "Geostats request timed out. Check your connection and feed URL."
+          : "Couldn't reach Geostats. Check your connection and feed URL.",
+      );
+    }
+
+    if (response.status === 304) {
+      return {
+        status: "not_modified",
+        revision: normalizeRevisionTag(response.headers?.get("etag")) ?? revision,
+      };
+    }
+
+    if (response.status === 401) {
+      throw new GeostatsSyncError(
+        "unauthorized",
+        "Geostats rejected the token (401). Reconnect or paste a valid read-only token.",
+        401,
+      );
+    }
+
+    if (response.status === 403) {
+      throw new GeostatsSyncError(
+        "unauthorized",
+        "This Geostats token does not have permission to read visited countries (403).",
+        403,
+      );
+    }
+
+    if (response.status !== 200) {
+      throw new GeostatsSyncError(
+        "http_error",
+        `Geostats sync failed with HTTP ${response.status}.`,
+        response.status,
+      );
+    }
+
+    let body: unknown;
+    try {
+      body = await response.json();
+    } catch {
+      if (timedOut) {
+        throw new GeostatsSyncError(
+          "network_error",
+          "Geostats response timed out. Check your connection and try again.",
+        );
+      }
+      throw new GeostatsSyncError("invalid_payload", "Geostats returned invalid JSON.");
+    }
+
+    const payload = parseGeostatsPayload(body);
     return {
-      status: "not_modified",
-      revision: normalizeRevisionTag(response.headers?.get("etag")) ?? revision,
+      status: "updated",
+      revision: payload.revision,
+      countries: payload.countries,
+      generatedAt: payload.generatedAt,
     };
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+    if (signal) {
+      signal.removeEventListener("abort", onCallerAbort);
+    }
   }
-
-  if (response.status === 401) {
-    throw new GeostatsSyncError(
-      "unauthorized",
-      "Geostats rejected the token (401). Reconnect or paste a valid read-only token.",
-      401,
-    );
-  }
-
-  if (response.status === 403) {
-    throw new GeostatsSyncError(
-      "unauthorized",
-      "This Geostats token does not have permission to read visited countries (403).",
-      403,
-    );
-  }
-
-  if (response.status !== 200) {
-    throw new GeostatsSyncError(
-      "http_error",
-      `Geostats sync failed with HTTP ${response.status}.`,
-      response.status,
-    );
-  }
-
-  let body: unknown;
-  try {
-    body = await response.json();
-  } catch {
-    throw new GeostatsSyncError("invalid_payload", "Geostats returned invalid JSON.");
-  }
-
-  const payload = parseGeostatsPayload(body);
-  return {
-    status: "updated",
-    revision: payload.revision,
-    countries: payload.countries,
-    generatedAt: payload.generatedAt,
-  };
 }
 
 export interface SyncGeostatsOptions {
@@ -360,6 +422,7 @@ export interface SyncGeostatsOptions {
   fetchImpl?: typeof fetch;
   now?: () => Date;
   signal?: AbortSignal;
+  timeoutMs?: number;
 }
 
 export async function syncGeostatsCountries({
@@ -369,6 +432,7 @@ export async function syncGeostatsCountries({
   fetchImpl = fetch,
   now = () => new Date(),
   signal,
+  timeoutMs,
 }: SyncGeostatsOptions): Promise<GeostatsSyncRunResult> {
   const checkedAt = now().toISOString();
 
@@ -379,6 +443,7 @@ export async function syncGeostatsCountries({
       lastRevision: config.lastRevision,
       fetchImpl,
       signal,
+      timeoutMs,
     });
 
     if (fetchResult.status === "not_modified") {
@@ -387,7 +452,10 @@ export async function syncGeostatsCountries({
         lastCheckedAt: checkedAt,
         lastError: null,
       };
-      await saveConfig(nextConfig);
+      // Avoid writing to storage on unchanged 304 checks unless clearing a previously saved error.
+      if (config.lastError !== null) {
+        await saveConfig(nextConfig);
+      }
       return {
         status: "not_modified",
         addedCodes: [],

@@ -190,11 +190,12 @@ export function GeostatsSyncProvider({ children }: { children: ReactNode }) {
       await saveStoredGeostatsSyncConfig(nextConfig);
       configRef.current = nextConfig;
       setConfig(nextConfig);
-      hasRunStartupSyncRef.current = true;
 
       if (loadStateRef.current === "ready") {
+        hasRunStartupSyncRef.current = true;
         return runSync({ manual: true, configOverride: nextConfig });
       }
+      hasRunStartupSyncRef.current = false;
       return null;
     },
     [runSync],

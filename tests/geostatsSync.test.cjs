@@ -94,7 +94,7 @@ test("append-only merge returns the same status map reference when nothing new i
   assert.strictEqual(nextStatuses, current);
 });
 
-test("304 Not Modified sends conditional headers/query and performs no status writes", async (t) => {
+test("304 Not Modified sends conditional headers/query and performs no storage writes when healthy", async (t) => {
   const mergeVisitedCountries = t.mock.fn(async () => []);
   const savedConfigs = [];
   const fetchCalls = [];
@@ -110,7 +110,7 @@ test("304 Not Modified sends conditional headers/query and performs no status wr
     lastCheckedAt: "2026-12-01T00:00:00.000Z",
     lastSyncedAt: "2026-12-01T00:00:00.000Z",
     lastAddedCount: 2,
-    lastError: "Old transient error",
+    lastError: null,
   };
 
   const result = await geostatsSync.syncGeostatsCountries({
@@ -134,12 +134,56 @@ test("304 Not Modified sends conditional headers/query and performs no status wr
   assert.equal(mergeVisitedCountries.mock.callCount(), 0);
   assert.equal(result.status, "not_modified");
   assert.deepEqual(result.addedCodes, []);
-  assert.equal(savedConfigs.length, 1);
-  assert.deepEqual(savedConfigs[0], {
+  assert.equal(savedConfigs.length, 0);
+  assert.deepEqual(result.config, {
     ...initialConfig,
     lastCheckedAt: "2026-12-05T00:20:00.000Z",
     lastError: null,
   });
+
+  // When recovering from a previously saved error, 304 persists the cleared error once.
+  const recoveryResult = await geostatsSync.syncGeostatsCountries({
+    config: { ...initialConfig, lastError: "Old transient error" },
+    mergeVisitedCountries,
+    saveConfig: async (next) => {
+      savedConfigs.push(next);
+    },
+    fetchImpl,
+    now: () => new Date("2026-12-05T00:21:00.000Z"),
+  });
+  assert.equal(recoveryResult.status, "not_modified");
+  assert.equal(savedConfigs.length, 1);
+  assert.equal(savedConfigs[0].lastError, null);
+});
+
+test("stalled Geostats requests time out and abort the underlying fetch", async () => {
+  let aborted = false;
+  const fetchImpl = (_url, init) =>
+    new Promise((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => {
+        aborted = true;
+        reject(new Error("Aborted"));
+      });
+    });
+
+  const initialConfig = geostatsSync.createGeostatsSyncConfig(
+    "https://geostats.example.com/integrations/world-traveler/visited-countries",
+    "wt_read_secret_token",
+  );
+
+  const result = await geostatsSync.syncGeostatsCountries({
+    config: initialConfig,
+    mergeVisitedCountries: async () => [],
+    saveConfig: async () => undefined,
+    fetchImpl,
+    timeoutMs: 25,
+    now: () => new Date("2026-12-05T00:22:00.000Z"),
+  });
+
+  assert.equal(aborted, true);
+  assert.equal(result.status, "error");
+  assert.equal(result.errorCode, "network_error");
+  assert.match(result.error, /timed out/i);
 });
 
 test("200 OK merges unmarked and wishlisted countries as visited and updates lastRevision after merge succeeds", async () => {
@@ -304,7 +348,7 @@ test("invalid payloads are rejected without modifying statuses or lastRevision",
   }
 });
 
-test("URL validation, deep link parsing, and storage round-trip enforce http/https and stay separate from backups", async (t) => {
+test("URL validation, deep link parsing, and storage round-trip require HTTPS for remote feeds and stay separate from backups", async (t) => {
   assert.equal(
     geostatsSync.validateGeostatsFeedUrl("  https://geostats.example.com/feed  "),
     "https://geostats.example.com/feed",
@@ -313,8 +357,22 @@ test("URL validation, deep link parsing, and storage round-trip enforce http/htt
     geostatsSync.validateGeostatsFeedUrl("http://localhost:3000/integrations/world-traveler/visited-countries"),
     "http://localhost:3000/integrations/world-traveler/visited-countries",
   );
+  assert.equal(
+    geostatsSync.validateGeostatsFeedUrl("http://127.0.0.1:3000/feed"),
+    "http://127.0.0.1:3000/feed",
+  );
+  assert.equal(
+    geostatsSync.validateGeostatsFeedUrl("http://[::1]:3000/feed"),
+    "http://[::1]:3000/feed",
+  );
 
-  for (const badUrl of ["", "ftp://example.com/feed", "javascript:alert(1)", "not-a-url"]) {
+  for (const badUrl of [
+    "",
+    "http://geostats.example.com/feed",
+    "ftp://example.com/feed",
+    "javascript:alert(1)",
+    "not-a-url",
+  ]) {
     assert.throws(() => geostatsSync.validateGeostatsFeedUrl(badUrl), geostatsSync.GeostatsSyncError);
   }
 

@@ -281,9 +281,9 @@ export function GeostatsSyncSettings() {
                 disabled: busy || isSyncing || loadState !== "ready",
                 primary: true,
               })}
-              {renderButton("Edit", startEditing, { disabled: busy || isSyncing })}
+              {renderButton("Edit", startEditing, { disabled: busy })}
               {renderButton("Disconnect", () => setConfirmingDisconnect(true), {
-                disabled: busy || isSyncing,
+                disabled: busy,
               })}
             </View>
           )}
