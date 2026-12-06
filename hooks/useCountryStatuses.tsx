@@ -9,6 +9,7 @@ import {
 } from "../storage/countryStatusStorage";
 import type { CountryStatus, CountryStatusMap } from "../theme/types";
 import { applyCountryStatus, revertCountryStatus, type CountryStatusChange } from "../utils/countryStatusChange";
+import { mergeGeostatsVisitedCountries } from "../utils/geostatsSync";
 
 type LoadState = "loading" | "ready" | "error" | "corrupt";
 export type SavedCountryStatusChange = CountryStatusChange & { id: number };
@@ -20,6 +21,7 @@ interface CountryStatusesContextValue {
   discardCorruptHistory: () => void;
   readHistory: () => Promise<CountryStatusMap>;
   restoreHistory: (backup: CountryStatusMap) => Promise<void>;
+  mergeVisitedCountries: (codes: readonly string[]) => Promise<string[]>;
   setCountryStatus: (code: string, status: CountryStatus) => Promise<void>;
   recentChange: SavedCountryStatusChange | null;
   undoCountryStatus: (change: SavedCountryStatusChange) => Promise<boolean>;
@@ -96,6 +98,23 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
     [loadState, queueStorage],
   );
 
+  const mergeVisitedCountries = useCallback(
+    (codes: readonly string[]) =>
+      queueStorage(async () => {
+        let addedCodes: string[] = [];
+        const next = await updateStoredCountryStatuses((current) => {
+          const result = mergeGeostatsVisitedCountries(current, codes);
+          addedCodes = result.addedCodes;
+          return result.nextStatuses;
+        });
+        if (addedCodes.length > 0) {
+          setStatuses(next.statuses);
+        }
+        return addedCodes;
+      }),
+    [queueStorage],
+  );
+
   const setCountryStatus = useCallback(
     (code: string, status: CountryStatus) =>
       queueStorage(async () => {
@@ -134,12 +153,12 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo(
     () => ({
-      statuses, loadState, retryLoad, discardCorruptHistory, readHistory, restoreHistory, setCountryStatus,
-      recentChange, undoCountryStatus, dismissCountryStatusNotice,
+      statuses, loadState, retryLoad, discardCorruptHistory, readHistory, restoreHistory, mergeVisitedCountries,
+      setCountryStatus, recentChange, undoCountryStatus, dismissCountryStatusNotice,
     }),
     [
-      statuses, loadState, retryLoad, discardCorruptHistory, readHistory, restoreHistory, setCountryStatus,
-      recentChange, undoCountryStatus, dismissCountryStatusNotice,
+      statuses, loadState, retryLoad, discardCorruptHistory, readHistory, restoreHistory, mergeVisitedCountries,
+      setCountryStatus, recentChange, undoCountryStatus, dismissCountryStatusNotice,
     ],
   );
 
