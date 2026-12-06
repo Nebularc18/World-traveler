@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { GeostatsSyncSettings } from "../../components/GeostatsSyncSettings";
 import { ThemePreviewCard } from "../../components/ThemePreviewCard";
 import { TravelBackupSettings } from "../../components/TravelBackupSettings";
 import { useThemePreference } from "../../hooks/useThemePreference";
@@ -69,6 +70,7 @@ export default function SettingsScreen() {
         {themeError ? (
           <Text style={[styles.errorText, { color: theme.colors.warning }]}>{themeError}</Text>
         ) : null}
+        <GeostatsSyncSettings />
         <TravelBackupSettings />
       </ScrollView>
     </SafeAreaView>

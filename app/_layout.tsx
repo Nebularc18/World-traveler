@@ -8,6 +8,7 @@ import * as SystemUI from "expo-system-ui";
 
 import { CountryStatusNotice } from "../components/CountryStatusNotice";
 import { CountryStatusesProvider } from "../hooks/useCountryStatuses";
+import { GeostatsSyncProvider } from "../hooks/useGeostatsSync";
 import { ThemePreferenceProvider, useThemePreference } from "../hooks/useThemePreference";
 import { toNavigationTheme } from "../theme";
 
@@ -57,7 +58,9 @@ export default function RootLayout() {
     <SafeAreaProvider style={styles.root}>
       <ThemePreferenceProvider>
         <CountryStatusesProvider>
-          <RootNavigation />
+          <GeostatsSyncProvider>
+            <RootNavigation />
+          </GeostatsSyncProvider>
         </CountryStatusesProvider>
       </ThemePreferenceProvider>
     </SafeAreaProvider>
