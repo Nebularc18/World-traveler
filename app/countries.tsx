@@ -18,9 +18,16 @@ export default function CountriesScreen() {
   const router = useRouter();
   const { continent, filter, counted } = useLocalSearchParams();
   const selectedContinent = CONTINENT_ORDER.find((item) => item === continent);
-  const initialFilter = filter === "visited" || filter === "wishlisted" || filter === "unmarked" ? filter : "all";
+  const initialFilter =
+    filter === "visited" ||
+    filter === "lived" ||
+    filter === "transited" ||
+    filter === "wishlisted" ||
+    filter === "unmarked"
+      ? filter
+      : "all";
   const { isHydrated, theme } = useThemePreference();
-  const { loadState, statuses, regionStatuses, territoryParents, setCountryStatus } = useCountryStatuses();
+  const { loadState, statuses, regionStatuses, visitDates, territoryParents, setCountryStatus } = useCountryStatuses();
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const selectedCountry = getCountryByCode(selectedCode);
   const countedTravel = useMemo(() => counted === "1"
@@ -50,6 +57,7 @@ export default function CountriesScreen() {
           onCountryPress={setSelectedCode}
           regionStatuses={regionStatuses}
           statuses={countedTravel?.statuses ?? statuses}
+          visitDates={visitDates}
         />
       )}
       {loadState === "ready" && selectedCountry ? (

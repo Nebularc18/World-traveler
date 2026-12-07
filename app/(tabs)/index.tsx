@@ -15,6 +15,7 @@ import { useCountryStatuses } from "../../hooks/useCountryStatuses";
 import { useThemePreference } from "../../hooks/useThemePreference";
 import { getCountryByCode, getCountryStatusLabel } from "../../utils/countryHelpers";
 import { countCountryRegions } from "../../utils/regionStatusChange";
+import { getVisitYears, statusesAsOfYear } from "../../utils/visitTimeline";
 
 const isWeb = Platform.OS === "web";
 
@@ -29,6 +30,8 @@ export default function MapScreen() {
     loadState,
     statuses,
     regionStatuses,
+    visitDates,
+    homeCountry,
     setCountryStatus,
     setRegionStatus,
     toggleRegionVisited,
@@ -39,6 +42,27 @@ export default function MapScreen() {
   const [activeRegionCountryCode, setActiveRegionCountryCode] = useState<string | null>(null);
   const [lastTappedRegionCode, setLastTappedRegionCode] = useState<string | null>(null);
   const [regionSaveError, setRegionSaveError] = useState<string | null>(null);
+  const [activeTimelineYear, setActiveTimelineYear] = useState<number | null>(null);
+
+  const visitYears = useMemo(() => getVisitYears(visitDates, statuses), [statuses, visitDates]);
+  const effectiveTimelineYear =
+    activeTimelineYear !== null && visitYears.includes(activeTimelineYear) ? activeTimelineYear : null;
+  const displayedStatuses = useMemo(
+    () => (effectiveTimelineYear !== null ? statusesAsOfYear(statuses, visitDates, effectiveTimelineYear) : statuses),
+    [effectiveTimelineYear, statuses, visitDates],
+  );
+  const hasLived = useMemo(
+    () => Object.values(displayedStatuses).some((status) => status === "lived"),
+    [displayedStatuses],
+  );
+  const hasTransited = useMemo(
+    () => Object.values(displayedStatuses).some((status) => status === "transited"),
+    [displayedStatuses],
+  );
+  const timelineVisitedCount = useMemo(
+    () => (effectiveTimelineYear !== null ? Object.keys(displayedStatuses).length : 0),
+    [displayedStatuses, effectiveTimelineYear],
+  );
 
   const showCountryList = isWeb || isBrowsing;
   const selectedCountry = getCountryByCode(selectedCode);
@@ -156,13 +180,14 @@ export default function MapScreen() {
               <WorldMap
                 activeRegionCountryCode={activeRegionCountryCode}
                 focusTarget={focusTarget}
+                homeCountry={effectiveTimelineYear === null ? homeCountry : null}
                 immersive
                 onCountryPress={selectMapCountry}
                 onRegionPress={handleRegionPress}
                 onReset={clearMapFocus}
                 regionStatuses={regionStatuses}
                 selectedCode={selectedCode ?? focusTarget?.code ?? null}
-                statuses={statuses}
+                statuses={displayedStatuses}
               />
 
               {activeRegionCountry && activeRegionCounts && activeDivisionLabel ? (
@@ -207,18 +232,57 @@ export default function MapScreen() {
                   </Pressable>
                 </View>
               ) : (
-                <Pressable
-                  accessibilityLabel="Browse and search countries"
-                  accessibilityRole="button"
-                  onPress={() => setIsBrowsing(true)}
-                  style={[
-                    styles.searchButton,
-                    { backgroundColor: colors.surface, borderColor: colors.border },
-                  ]}
-                >
-                  <MaterialCommunityIcons color={colors.text} name="magnify" size={20} />
-                  <Text style={{ color: colors.text, fontWeight: "600" }}>Countries</Text>
-                </Pressable>
+                <View style={styles.topLeftActions}>
+                  <Pressable
+                    accessibilityLabel="Browse and search countries"
+                    accessibilityRole="button"
+                    onPress={() => setIsBrowsing(true)}
+                    style={[
+                      styles.searchButton,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <MaterialCommunityIcons color={colors.text} name="magnify" size={20} />
+                    <Text style={{ color: colors.text, fontWeight: "600" }}>Countries</Text>
+                  </Pressable>
+                  {visitYears.length > 0 ? (
+                    <Pressable
+                      accessibilityLabel={
+                        effectiveTimelineYear !== null
+                          ? `Exit year filter (${effectiveTimelineYear})`
+                          : "Filter map by visit year"
+                      }
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: effectiveTimelineYear !== null }}
+                      onPress={() =>
+                        setActiveTimelineYear((current) =>
+                          current !== null ? null : visitYears[visitYears.length - 1] ?? null,
+                        )
+                      }
+                      style={[
+                        styles.searchButton,
+                        {
+                          backgroundColor: effectiveTimelineYear !== null ? colors.primarySoft : colors.surface,
+                          borderColor: effectiveTimelineYear !== null ? colors.primary : colors.border,
+                        },
+                      ]}
+                    >
+                      <MaterialCommunityIcons
+                        color={effectiveTimelineYear !== null ? colors.primary : colors.text}
+                        name="calendar-clock"
+                        size={19}
+                      />
+                      <Text
+                        style={{
+                          color: effectiveTimelineYear !== null ? colors.primary : colors.text,
+                          fontWeight: "600",
+                        }}
+                      >
+                        {effectiveTimelineYear !== null ? String(effectiveTimelineYear) : "Years"}
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               )}
 
               {activeRegionCountry ? (
@@ -287,9 +351,84 @@ export default function MapScreen() {
                     </View>
                   )}
                 </View>
+              ) : effectiveTimelineYear !== null ? (
+                <View style={styles.regionBottomBar}>
+                  <View
+                    style={[
+                      styles.timelineBar,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Pressable
+                      accessibilityLabel="Previous year"
+                      accessibilityRole="button"
+                      disabled={visitYears.indexOf(effectiveTimelineYear) <= 0}
+                      onPress={() => {
+                        const index = visitYears.indexOf(effectiveTimelineYear);
+                        if (index > 0) {
+                          setActiveTimelineYear(visitYears[index - 1]);
+                        }
+                      }}
+                      style={[
+                        styles.timelineStepButton,
+                        {
+                          backgroundColor: colors.cardAlt,
+                          borderColor: colors.border,
+                          opacity: visitYears.indexOf(effectiveTimelineYear) <= 0 ? 0.4 : 1,
+                        },
+                      ]}
+                    >
+                      <MaterialCommunityIcons color={colors.text} name="chevron-left" size={20} />
+                    </Pressable>
+                    <View style={styles.timelineCenter}>
+                      <Text style={[styles.timelineYearText, { color: colors.text }]}>
+                        Up to {effectiveTimelineYear}
+                      </Text>
+                      <Text style={[styles.timelineCountText, { color: colors.textMuted }]}>
+                        {timelineVisitedCount} {timelineVisitedCount === 1 ? "destination" : "destinations"}
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityLabel="Next year"
+                      accessibilityRole="button"
+                      disabled={visitYears.indexOf(effectiveTimelineYear) >= visitYears.length - 1}
+                      onPress={() => {
+                        const index = visitYears.indexOf(effectiveTimelineYear);
+                        if (index >= 0 && index < visitYears.length - 1) {
+                          setActiveTimelineYear(visitYears[index + 1]);
+                        }
+                      }}
+                      style={[
+                        styles.timelineStepButton,
+                        {
+                          backgroundColor: colors.cardAlt,
+                          borderColor: colors.border,
+                          opacity: visitYears.indexOf(effectiveTimelineYear) >= visitYears.length - 1 ? 0.4 : 1,
+                        },
+                      ]}
+                    >
+                      <MaterialCommunityIcons color={colors.text} name="chevron-right" size={20} />
+                    </Pressable>
+                    <Pressable
+                      accessibilityLabel="Show all time"
+                      accessibilityRole="button"
+                      onPress={() => setActiveTimelineYear(null)}
+                      style={[
+                        styles.timelineAllButton,
+                        { backgroundColor: colors.primarySoft, borderColor: colors.primary },
+                      ]}
+                    >
+                      <Text style={{ color: colors.primary, fontSize: 13, fontWeight: "700" }}>All</Text>
+                    </Pressable>
+                  </View>
+                </View>
               ) : (
                 <View pointerEvents="none" style={styles.legend}>
-                  <MapLegend />
+                  <MapLegend
+                    showHome={Boolean(homeCountry)}
+                    showLived={hasLived}
+                    showTransited={hasTransited}
+                  />
                 </View>
               )}
             </View>
@@ -302,6 +441,7 @@ export default function MapScreen() {
                 onCountryPress={setSelectedCode}
                 regionStatuses={regionStatuses}
                 statuses={statuses}
+                visitDates={visitDates}
               />
             </View>
           ) : null}
@@ -335,17 +475,60 @@ export default function MapScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  topLeftActions: {
+    flexDirection: "row",
+    gap: 8,
+    left: 16,
+    position: "absolute",
+    top: 20,
+  },
   searchButton: {
     alignItems: "center",
     borderRadius: 22,
     borderWidth: 1,
     flexDirection: "row",
     gap: 6,
-    left: 16,
     minHeight: 44,
     paddingHorizontal: 14,
-    position: "absolute",
-    top: 20,
+  },
+  timelineBar: {
+    alignItems: "center",
+    borderRadius: 22,
+    borderWidth: 1,
+    flexDirection: "row",
+    gap: 10,
+    maxWidth: 420,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    width: "100%",
+  },
+  timelineStepButton: {
+    alignItems: "center",
+    borderRadius: 18,
+    borderWidth: 1,
+    height: 36,
+    justifyContent: "center",
+    width: 36,
+  },
+  timelineCenter: {
+    alignItems: "center",
+    flex: 1,
+  },
+  timelineYearText: {
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  timelineCountText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  timelineAllButton: {
+    alignItems: "center",
+    borderRadius: 16,
+    borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 36,
+    paddingHorizontal: 12,
   },
   regionTopBar: {
     flexDirection: "row",

@@ -289,11 +289,11 @@ export function mergeGeostatsVisitedCountries(
     if (!supportedCodes.has(code)) {
       continue;
     }
-    // Mark any country that is not already visited (unmarked or wishlisted -> visited).
-    if (currentStatuses[code] === "visited") {
+    // Mark any country that is not already visited or lived (unmarked/wishlisted/transited -> visited).
+    if (currentStatuses[code] === "visited" || currentStatuses[code] === "lived") {
       continue;
     }
-    if (nextStatuses?.[code] === "visited") {
+    if (nextStatuses?.[code] === "visited" || nextStatuses?.[code] === "lived") {
       continue;
     }
     if (!nextStatuses) {
@@ -320,7 +320,7 @@ export function mergeGeostatsHistory(
   const newDates: VisitDates = {};
   let addedVisitDates = 0;
   for (const [code, countryDates] of Object.entries(dates)) {
-    if (nextStatuses[code] !== "visited" || code === current.homeCountry) {
+    if ((nextStatuses[code] !== "visited" && nextStatuses[code] !== "lived") || code === current.homeCountry) {
       continue;
     }
     const blockedDates = new Set([...(currentDates[code] ?? []), ...(current.ignoredVisitDates?.[code] ?? [])]);

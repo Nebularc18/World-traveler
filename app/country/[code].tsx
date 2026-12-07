@@ -18,7 +18,7 @@ import { getCountryDivisionLabel, getRegionsForCountry, type RegionRecord } from
 import { useCountryStatuses } from "../../hooks/useCountryStatuses";
 import { useThemePreference } from "../../hooks/useThemePreference";
 import type { CountryStatus, RegionStatus } from "../../theme/types";
-import { getCountryByCode } from "../../utils/countryHelpers";
+import { getCountryByCode, getCountryFlag } from "../../utils/countryHelpers";
 import { normalizeCountrySearch } from "../../utils/countrySearch";
 import { countCountryRegions } from "../../utils/regionStatusChange";
 import { formatPercentage, percentage } from "../../utils/stats";
@@ -34,8 +34,10 @@ const REGION_FILTERS: { label: string; value: RegionFilter }[] = [
 
 const COUNTRY_STATUS_OPTIONS: { label: string; value: CountryStatus }[] = [
   { label: "Visited", value: "visited" },
+  { label: "Lived", value: "lived" },
+  { label: "Transited", value: "transited" },
   { label: "Wishlist", value: "wishlisted" },
-  { label: "Unmarked", value: "unmarked" },
+  { label: "Clear", value: "unmarked" },
 ];
 
 export default function CountryRegionsScreen() {
@@ -186,6 +188,7 @@ export default function CountryRegionsScreen() {
   }
 
   const pluralLower = divisionLabel.plural.toLowerCase();
+  const flag = getCountryFlag(country.code);
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -201,7 +204,7 @@ export default function CountryRegionsScreen() {
           </Pressable>
           <View style={styles.headerTitleBlock}>
             <Text accessibilityRole="header" numberOfLines={1} style={[styles.title, { color: colors.text }]}>
-              {country.name}
+              {flag ? `${flag} ` : ""}{country.name}
             </Text>
             <Text style={[styles.subtitle, { color: colors.textMuted }]}>
               {country.continent}
@@ -231,17 +234,25 @@ export default function CountryRegionsScreen() {
           {COUNTRY_STATUS_OPTIONS.map((option) => {
             const selected = countryStatus === option.value;
             const activeBg =
-              option.value === "visited"
-                ? colors.successSoft
-                : option.value === "wishlisted"
-                  ? colors.warningSoft
-                  : colors.cardAlt;
+              option.value === "lived"
+                ? colors.livedSoft
+                : option.value === "visited"
+                  ? colors.successSoft
+                  : option.value === "transited"
+                    ? colors.transitedSoft
+                    : option.value === "wishlisted"
+                      ? colors.warningSoft
+                      : colors.cardAlt;
             const activeBorder =
-              option.value === "visited"
-                ? colors.success
-                : option.value === "wishlisted"
-                  ? colors.warning
-                  : colors.borderStrong;
+              option.value === "lived"
+                ? colors.lived
+                : option.value === "visited"
+                  ? colors.success
+                  : option.value === "transited"
+                    ? colors.transited
+                    : option.value === "wishlisted"
+                      ? colors.warning
+                      : colors.borderStrong;
             return (
               <Pressable
                 accessibilityRole="button"
@@ -546,16 +557,18 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 4,
     padding: 4,
   },
   statusSegment: {
     alignItems: "center",
     borderRadius: 12,
-    flex: 1,
+    flexGrow: 1,
     justifyContent: "center",
-    minHeight: 38,
-    paddingHorizontal: 8,
+    minHeight: 36,
+    minWidth: "18%",
+    paddingHorizontal: 6,
   },
   statusSegmentText: {
     fontSize: 14,

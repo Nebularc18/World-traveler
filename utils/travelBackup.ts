@@ -1,8 +1,9 @@
+import { isStoredCountryStatus } from "./countryHelpers";
 import { disputedTerritoryOptions } from "./territoryCounting";
 import { isVisitDate, parseVisitDates } from "./visitDates";
 import { countries } from "../data/countries";
 import { regionsByCode } from "../data/regions";
-import type { TravelHistory } from "../storage/countryStatusData";
+import { parseCountryNotes, type TravelHistory } from "../storage/countryStatusData";
 import type { CountryStatusMap, RegionStatusMap } from "../theme/types";
 
 const FORMAT = "world-traveler";
@@ -10,7 +11,7 @@ const VERSION_1 = 1;
 const VERSION_2 = 2;
 const VERSION_3 = 3;
 const countryCodes = new Set(countries.map(({ code }) => code));
-export const MAX_BACKUP_BYTES = 512 * 1024;
+export const MAX_BACKUP_BYTES = 4 * 1024 * 1024;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -53,10 +54,20 @@ export function serializeTravelBackup(
       .sort(([left], [right]) => left.localeCompare(right)),
   );
 
+  const hasExtendedStatus = Object.values(trackedStatuses).some(
+    (status) => status === "lived" || status === "transited",
+  );
+
   if (isHistoryObject) {
-    const { visitDates, ignoredVisitDates, homeCountry, territoryParents } = statusesOrHistory;
-    if (Object.keys(visitDates ?? {}).length > 0 || Object.keys(ignoredVisitDates ?? {}).length > 0 ||
-      homeCountry || Object.keys(territoryParents ?? {}).length > 0) {
+    const { visitDates, ignoredVisitDates, notes, homeCountry, territoryParents } = statusesOrHistory;
+    if (
+      hasExtendedStatus ||
+      Object.keys(visitDates ?? {}).length > 0 ||
+      Object.keys(ignoredVisitDates ?? {}).length > 0 ||
+      Object.keys(notes ?? {}).length > 0 ||
+      homeCountry ||
+      Object.keys(territoryParents ?? {}).length > 0
+    ) {
       return `${JSON.stringify({
         format: FORMAT,
         version: VERSION_3,
@@ -64,10 +75,18 @@ export function serializeTravelBackup(
         regionStatuses: trackedRegions,
         visitDates,
         ignoredVisitDates,
+        notes,
         homeCountry,
         territoryParents,
       }, null, 2)}\n`;
     }
+  } else if (hasExtendedStatus) {
+    return `${JSON.stringify({
+      format: FORMAT,
+      version: VERSION_3,
+      statuses: trackedStatuses,
+      regionStatuses: trackedRegions,
+    }, null, 2)}\n`;
   }
 
   if (Object.keys(trackedRegions).length === 0) {
@@ -100,7 +119,7 @@ export function parseTravelBackupHistory(content: string): TravelHistory {
 
   const statuses: CountryStatusMap = {};
   for (const [code, status] of Object.entries(value.statuses)) {
-    if (!countryCodes.has(code) || (status !== "visited" && status !== "wishlisted")) {
+    if (!countryCodes.has(code) || !isStoredCountryStatus(status)) {
       throw new InvalidBackupError("The backup contains an invalid country or status.");
     }
     statuses[code] = status;
@@ -142,9 +161,19 @@ export function parseTravelBackupHistory(content: string): TravelHistory {
     regionStatuses,
     ...(value.visitDates !== undefined && { visitDates: readBackupDates(value.visitDates) }),
     ...(value.ignoredVisitDates !== undefined && { ignoredVisitDates: readBackupDates(value.ignoredVisitDates) }),
+    ...(value.notes !== undefined && { notes: readBackupNotes(value.notes) }),
     ...(homeCountry && { homeCountry }),
     ...(territoryParents && { territoryParents: territoryParents as Record<string, string> }),
   };
+}
+
+function readBackupNotes(value: unknown) {
+  if (!isRecord(value) || Object.entries(value).some(
+    ([code, note]) => !countryCodes.has(code) || typeof note !== "string",
+  )) {
+    throw new InvalidBackupError("The backup contains invalid country notes.");
+  }
+  return parseCountryNotes(value);
 }
 
 function readBackupDates(value: unknown) {

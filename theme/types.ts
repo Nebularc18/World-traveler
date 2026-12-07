@@ -1,9 +1,9 @@
 import type { ColorSchemeName } from "react-native";
 
-export type CountryStatus = "unmarked" | "wishlisted" | "visited";
+export type CountryStatus = "unmarked" | "wishlisted" | "transited" | "visited" | "lived";
 export type StoredCountryStatus = Exclude<CountryStatus, "unmarked">;
-export type RegionStatus = CountryStatus;
-export type StoredRegionStatus = StoredCountryStatus;
+export type RegionStatus = "unmarked" | "wishlisted" | "visited";
+export type StoredRegionStatus = Exclude<RegionStatus, "unmarked">;
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedThemeName = Exclude<ThemePreference, "system">;
 
@@ -28,9 +28,16 @@ export interface ThemeColors {
   successSoft: string;
   warning: string;
   warningSoft: string;
+  lived: string;
+  livedSoft: string;
+  transited: string;
+  transitedSoft: string;
   mapOcean: string;
   mapUnmarked: string;
   mapVisited: string;
+  mapLived: string;
+  mapTransited: string;
+  mapHome: string;
   mapWishlisted: string;
   mapStroke: string;
   mapSelection: string;

@@ -1,16 +1,17 @@
 import { VisitDates } from "./VisitDates";
 import { useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useCountryStatuses } from "../hooks/useCountryStatuses";
+import { MAX_COUNTRY_NOTE_LENGTH } from "../storage/countryStatusData";
 import { disputedTerritoryOptions, getTerritoryParent } from "../utils/territoryCounting";
 import { countriesByCode, type CountryRecord } from "../data/countries";
 import { getCountryDivisionLabel, getRegionsForCountry } from "../data/regions";
 import { useThemePreference } from "../hooks/useThemePreference";
 import type { CountryStatus, RegionStatusMap } from "../theme/types";
-import { getCountryStatusLabel } from "../utils/countryHelpers";
+import { getCountryFlag, getCountryStatusLabel } from "../utils/countryHelpers";
 import { countCountryRegions } from "../utils/regionStatusChange";
 import { percentage } from "../utils/stats";
 
@@ -28,7 +29,7 @@ interface CountryInfoSheetProps {
   onSelectStatus: (status: CountryStatus) => Promise<void>;
 }
 
-const COUNTRY_STATUS_ORDER = ["visited", "wishlisted", "unmarked"] as const;
+const COUNTRY_STATUS_ORDER = ["visited", "lived", "transited", "wishlisted", "unmarked"] as const;
 
 function assertNever(value: never): never {
   throw new Error(`Unhandled country status option: ${value}`);
@@ -38,6 +39,10 @@ function getActionOptionLabel(status: CountryStatus): string {
   switch (status) {
     case "visited":
       return "Visited";
+    case "lived":
+      return "Lived";
+    case "transited":
+      return "Transited";
     case "wishlisted":
       return "Wishlist";
     case "unmarked":
@@ -66,11 +71,19 @@ export function CountryInfoSheet({
   onSelectStatus,
 }: CountryInfoSheetProps) {
   const { theme } = useThemePreference();
-  const { territoryParents } = useCountryStatuses();
+  const { homeCountry, notes, setCountryNote, territoryParents } = useCountryStatuses();
   const countedAs = getTerritoryParent(country.code, territoryParents);
   const insets = useSafeAreaInsets();
   const [pendingStatus, setPendingStatus] = useState<CountryStatus | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
+  const savedNote = notes[country.code] ?? "";
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
+  const [savingNote, setSavingNote] = useState(false);
+  const [noteError, setNoteError] = useState<string | null>(null);
+  const flag = getCountryFlag(country.code);
+  const isHome = homeCountry === country.code;
+  const displayedNote = noteDraft ?? savedNote;
+  const noteChanged = noteDraft !== null && noteDraft.trim() !== savedNote;
 
   const divisionLabel = useMemo(() => getCountryDivisionLabel(country.code), [country.code]);
   const countryRegions = useMemo(() => getRegionsForCountry(country.code), [country.code]);
@@ -86,11 +99,26 @@ export function CountryInfoSheet({
 
   const badgeBackgroundColor = {
     unmarked: theme.colors.cardAlt,
+    lived: theme.colors.livedSoft,
     visited: theme.colors.successSoft,
+    transited: theme.colors.transitedSoft,
     wishlisted: theme.colors.warningSoft,
   }[countedStatus];
   const isWriting = pendingStatus !== null;
   const pluralLower = divisionLabel.plural.toLowerCase();
+
+  async function handleSaveNote(nextNote = displayedNote) {
+    setSavingNote(true);
+    setNoteError(null);
+    try {
+      await setCountryNote(country.code, nextNote);
+      setNoteDraft(null);
+    } catch {
+      setNoteError("Couldn't save the note. Try again.");
+    } finally {
+      setSavingNote(false);
+    }
+  }
 
   return (
     <Modal
@@ -123,9 +151,11 @@ export function CountryInfoSheet({
         >
           <View style={styles.header}>
             <View style={styles.titleBlock}>
-              <Text style={[styles.countryName, { color: theme.colors.text }]}>{country.name}</Text>
+              <Text style={[styles.countryName, { color: theme.colors.text }]}>
+                {flag ? `${flag} ` : ""}{country.name}
+              </Text>
               <Text style={[styles.continentText, { color: theme.colors.textMuted }]}>
-                {country.continent}
+                {country.continent}{isHome ? " · Home" : ""}
               </Text>
               {disputedTerritoryOptions[country.code] ? (
                 <Text style={[styles.continentText, { color: theme.colors.textMuted }]}>
@@ -186,17 +216,25 @@ export function CountryInfoSheet({
             {actionOptions.map((option) => {
               const selected = option.value === status;
               const selectedBg =
-                option.value === "visited"
-                  ? theme.colors.successSoft
-                  : option.value === "wishlisted"
-                    ? theme.colors.warningSoft
-                    : theme.colors.primarySoft;
+                option.value === "lived"
+                  ? theme.colors.livedSoft
+                  : option.value === "visited"
+                    ? theme.colors.successSoft
+                    : option.value === "transited"
+                      ? theme.colors.transitedSoft
+                      : option.value === "wishlisted"
+                        ? theme.colors.warningSoft
+                        : theme.colors.primarySoft;
               const selectedBorder =
-                option.value === "visited"
-                  ? theme.colors.success
-                  : option.value === "wishlisted"
-                    ? theme.colors.warning
-                    : theme.colors.primary;
+                option.value === "lived"
+                  ? theme.colors.lived
+                  : option.value === "visited"
+                    ? theme.colors.success
+                    : option.value === "transited"
+                      ? theme.colors.transited
+                      : option.value === "wishlisted"
+                        ? theme.colors.warning
+                        : theme.colors.primary;
               return (
                 <Pressable
                   accessibilityRole="button"
@@ -238,6 +276,66 @@ export function CountryInfoSheet({
           </View>
 
           <VisitDates code={country.code} />
+
+          <View style={styles.noteSection}>
+            <Text style={[styles.regionsTitle, { color: theme.colors.text }]}>Note</Text>
+            <TextInput
+              accessibilityLabel={`Note for ${country.name}`}
+              editable={!savingNote && !isWriting}
+              maxLength={MAX_COUNTRY_NOTE_LENGTH}
+              multiline
+              onChangeText={(text) => setNoteDraft(text === savedNote ? null : text)}
+              placeholder="Add a personal note or reminder..."
+              placeholderTextColor={theme.colors.textMuted}
+              style={[
+                styles.noteInput,
+                {
+                  backgroundColor: theme.colors.cardAlt,
+                  borderColor: theme.colors.border,
+                  color: theme.colors.text,
+                },
+              ]}
+              textAlignVertical="top"
+              value={displayedNote}
+            />
+            {noteChanged || savedNote.length > 0 ? (
+              <View style={styles.noteActions}>
+                {noteChanged ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={savingNote || isWriting}
+                    onPress={() => void handleSaveNote()}
+                    style={[
+                      styles.noteButton,
+                      { backgroundColor: theme.colors.primarySoft, borderColor: theme.colors.primary },
+                    ]}
+                  >
+                    <Text style={{ color: theme.colors.primary, fontWeight: "600" }}>
+                      {savingNote ? "Saving…" : "Save note"}
+                    </Text>
+                  </Pressable>
+                ) : null}
+                {savedNote.length > 0 ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={savingNote || isWriting}
+                    onPress={() => void handleSaveNote("")}
+                    style={[
+                      styles.noteButton,
+                      { backgroundColor: theme.colors.cardAlt, borderColor: theme.colors.border },
+                    ]}
+                  >
+                    <Text style={{ color: theme.colors.textMuted, fontWeight: "600" }}>Clear note</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
+            {noteError ? (
+              <Text accessibilityRole="alert" style={{ color: theme.colors.warning }}>
+                {noteError}
+              </Text>
+            ) : null}
+          </View>
 
           {regionCounts.total > 0 ? (
             <View
@@ -430,17 +528,42 @@ const styles = StyleSheet.create({
   },
   actionsRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 8,
   },
   actionButton: {
     alignItems: "center",
     borderRadius: 16,
     borderWidth: 1,
-    flex: 1,
+    flexGrow: 1,
     justifyContent: "center",
-    minHeight: 48,
+    minHeight: 44,
+    minWidth: "30%",
     paddingHorizontal: 10,
-    paddingVertical: 12,
+    paddingVertical: 10,
+  },
+  noteSection: {
+    gap: 8,
+  },
+  noteInput: {
+    borderRadius: 14,
+    borderWidth: 1,
+    fontSize: 15,
+    minHeight: 76,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  noteActions: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  noteButton: {
+    alignItems: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 38,
+    paddingHorizontal: 12,
   },
   actionLabel: {
     fontSize: 15,

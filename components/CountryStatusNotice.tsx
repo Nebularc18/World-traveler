@@ -27,7 +27,9 @@ function StatusNotice({ change }: { change: SavedCountryStatusChange }) {
   const canUndo = result === null || result === "failed";
   const offset = pathname === "/countries" ? 12 : pathname === "/" && Platform.OS !== "web" ? 132 : 76;
   const message = {
+    lived: `${name} marked as lived.`,
     visited: `${name} marked as visited.`,
+    transited: `${name} marked as transited.`,
     wishlisted: `${name} added to your wishlist.`,
     unmarked: `Status cleared for ${name}.`,
   }[change.status];

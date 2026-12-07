@@ -49,3 +49,9 @@
 - The generated data includes country metadata and a local GeoJSON map source for UN member and observer states, plus Antarctica
 - The tracked dataset intentionally excludes ISO-assigned territories that lack full MapLibre-friendly polygon geometry
 - Tracking totals use the same generated dataset as the map, preventing stats/map drift
+
+## Product Scope and Non-Goals
+
+- Personal-use app only: do not add social features, public profiles, or shareable map/stats image exports
+- Do not add city-level tracking or city pins; keep tracking at the country, territory, and first-level administrative region level
+- Do not add home-screen widgets

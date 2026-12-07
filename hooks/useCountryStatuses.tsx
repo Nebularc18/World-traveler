@@ -2,6 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from "react";
 
 import {
+  MAX_COUNTRY_NOTE_LENGTH,
+  type CountryNotes,
+} from "../storage/countryStatusData";
+import {
   CorruptCountryStatusesError,
   getStoredTravelHistory,
   subscribeToStoredCountryStatuses,
@@ -33,11 +37,13 @@ interface CountryStatusesContextValue {
   restoreHistory: (backup: TravelHistory) => Promise<void>;
   mergeVisitedCountries: (codes: readonly string[], dates?: VisitDates) => Promise<GeostatsMergeSummary>;
   visitDates: VisitDates;
+  notes: CountryNotes;
   homeCountry: string | null;
   territoryParents: Record<string, string>;
   setHomeCountry: (code: string | null) => Promise<void>;
   setTerritoryParent: (code: string, parent: string) => Promise<void>;
   changeVisitDate: (code: string, date: string, remove?: boolean) => Promise<void>;
+  setCountryNote: (code: string, note: string) => Promise<void>;
   setCountryStatus: (code: string, status: CountryStatus) => Promise<void>;
   setRegionStatus: (regionCode: string, status: RegionStatus) => Promise<void>;
   toggleRegionVisited: (regionCode: string) => Promise<void>;
@@ -52,7 +58,7 @@ const CountryStatusesContext = createContext<CountryStatusesContextValue | null>
 export function CountryStatusesProvider({ children }: { children: ReactNode }) {
   const [statuses, setStatuses] = useState<CountryStatusMap>({});
   const [regionStatuses, setRegionStatuses] = useState<RegionStatusMap>({});
-  const [travelDetails, setTravelDetails] = useState<Pick<TravelHistory, "visitDates" | "homeCountry" | "territoryParents">>({});
+  const [travelDetails, setTravelDetails] = useState<Pick<TravelHistory, "visitDates" | "notes" | "homeCountry" | "territoryParents">>({});
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [recentChange, setRecentChange] = useState<SavedCountryStatusChange | null>(null);
   const changeId = useRef(0);
@@ -117,6 +123,7 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
             regionStatuses: { ...currentRegions, ...backup.regionStatuses },
             visitDates: mergeVisitDates(snapshot.visitDates ?? {}, backup.visitDates ?? {}),
             ignoredVisitDates: mergeVisitDates(snapshot.ignoredVisitDates ?? {}, backup.ignoredVisitDates ?? {}),
+            notes: backup.notes ? { ...snapshot.notes, ...backup.notes } : snapshot.notes,
             homeCountry: backup.homeCountry,
             territoryParents: backup.territoryParents
               ? { ...snapshot.territoryParents, ...backup.territoryParents }
@@ -201,12 +208,33 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
         }
         return {
           ...snapshot,
-          statuses: !remove && current[code] !== "visited" ? { ...current, [code]: "visited" } : current,
+          statuses:
+            !remove && current[code] !== "visited" && current[code] !== "lived"
+              ? { ...current, [code]: "visited" }
+              : current,
           visitDates,
           ignoredVisitDates,
         };
       });
       setStatuses(next.statuses);
+      setTravelDetails(next);
+    }), [queueStorage]);
+
+  const setCountryNote = useCallback((code: string, rawNote: string) =>
+    queueStorage(async () => {
+      const trimmed = rawNote.trim().slice(0, MAX_COUNTRY_NOTE_LENGTH);
+      const next = await updateStoredCountryStatuses((_current, _revisions, _regions, snapshot) => {
+        const nextNotes = { ...snapshot.notes };
+        if (trimmed.length > 0) {
+          nextNotes[code] = trimmed;
+        } else {
+          delete nextNotes[code];
+        }
+        return {
+          ...snapshot,
+          notes: nextNotes,
+        };
+      });
       setTravelDetails(next);
     }), [queueStorage]);
 
@@ -278,7 +306,7 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
         const next = await updateStoredCountryStatuses((current, _revisions, currentRegions) => {
           const nextRegions = setAllCountryRegionStatuses(currentRegions, countryCode, status);
           const nextStatuses =
-            status === "visited" && current[countryCode] !== "visited"
+            status === "visited" && current[countryCode] !== "visited" && current[countryCode] !== "lived"
               ? applyCountryStatus(current, countryCode, "visited")
               : current;
           return { statuses: nextStatuses, regionStatuses: nextRegions };
@@ -326,11 +354,13 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
       restoreHistory,
       mergeVisitedCountries,
       visitDates: travelDetails.visitDates ?? {},
+      notes: travelDetails.notes ?? {},
       homeCountry: travelDetails.homeCountry ?? null,
       territoryParents: travelDetails.territoryParents ?? {},
       setHomeCountry,
       setTerritoryParent,
       changeVisitDate,
+      setCountryNote,
       setCountryStatus,
       setRegionStatus,
       toggleRegionVisited,
@@ -352,6 +382,7 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
       setHomeCountry,
       setTerritoryParent,
       changeVisitDate,
+      setCountryNote,
       setCountryStatus,
       setRegionStatus,
       toggleRegionVisited,

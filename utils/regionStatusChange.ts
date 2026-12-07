@@ -39,7 +39,11 @@ export function applyRegionStatusWithCountry(
   }
   const regionStatuses = applyRegionStatus(currentRegions, regionCode, status);
   let statuses = currentCountries;
-  if (status === "visited" && currentCountries[region.countryCode] !== "visited") {
+  if (
+    status === "visited" &&
+    currentCountries[region.countryCode] !== "visited" &&
+    currentCountries[region.countryCode] !== "lived"
+  ) {
     statuses = { ...currentCountries, [region.countryCode]: "visited" };
   }
   return { statuses, regionStatuses };
