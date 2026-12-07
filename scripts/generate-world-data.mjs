@@ -13,10 +13,20 @@ const outputDir = path.resolve(process.cwd(), "data");
 const nonMemberObserverStateCodes = new Set(["PS", "VA"]);
 const appSpecificCountryCodes = new Set(["AQ"]);
 
+const { territories, disputes } = require("../data/territoryOptions.json");
+const territoryTopology = require("../data/territoryTopology.json");
+const territoryCodes = new Set(territories);
+const atlasNamesByCode = new Map([
+  ["NCY", "N. Cyprus"],
+  ["SOL", "Somaliland"],
+  ["XK", "Kosovo"],
+]);
+
 function isTrackedCountry(country) {
   return (
     country.status === "officially-assigned" &&
-    (country.unMember || nonMemberObserverStateCodes.has(country.cca2) || appSpecificCountryCodes.has(country.cca2))
+    (country.unMember || nonMemberObserverStateCodes.has(country.cca2) || appSpecificCountryCodes.has(country.cca2) ||
+      territoryCodes.has(country.cca2) || Object.hasOwn(disputes, country.cca2))
   );
 }
 
@@ -43,36 +53,48 @@ const countryByNumericCode = new Map(
 );
 
 const atlasFeatures = feature(worldAtlas, worldAtlas.objects.countries).features;
+const detailedFeatures = feature(detailedWorldAtlas, detailedWorldAtlas.objects.countries).features;
 const atlasFeatureIds = new Set(atlasFeatures.map((atlasFeature) => atlasFeature.id));
-atlasFeatures.push(
-  ...feature(detailedWorldAtlas, detailedWorldAtlas.objects.countries).features.filter(
-    (atlasFeature) => !atlasFeatureIds.has(atlasFeature.id),
-  ),
-);
+atlasFeatures.push(...detailedFeatures.filter(
+  (atlasFeature) => atlasFeature.id && !atlasFeatureIds.has(atlasFeature.id),
+));
 const groupedCountries = new Map();
+const countryByCode = new Map(countries.filter(isTrackedCountry).map((country) => [country.cca2, country]));
+
+function addFeature(code, topologyFeature) {
+  const existing = groupedCountries.get(code);
+  if (existing) {
+    existing.features.push(topologyFeature);
+    return;
+  }
+  const country = countryByCode.get(code);
+  const dispute = disputes[code];
+  groupedCountries.set(code, {
+    code,
+    code3: country?.cca3 ?? code,
+    name: dispute?.name ?? country.name.common,
+    continent: dispute?.continent ?? resolveContinent(country.region, country.subregion, code),
+    features: [topologyFeature],
+  });
+}
 
 for (const topologyFeature of atlasFeatures) {
   const numericCode = String(topologyFeature.id).padStart(3, "0");
   const country = countryByNumericCode.get(numericCode);
-
-  if (!country) {
-    continue;
+  if (country) {
+    addFeature(country.cca2, topologyFeature);
   }
-
-  const existing = groupedCountries.get(country.cca2);
-
-  if (existing) {
-    existing.features.push(topologyFeature);
-    continue;
+}
+for (const [code, name] of atlasNamesByCode) {
+  addFeature(code, detailedFeatures.find((candidate) => candidate.properties.name === name));
+}
+for (const territory of feature(territoryTopology, territoryTopology.objects.territories).features) {
+  addFeature(territory.id, territory);
+}
+for (const code of [...territories, ...Object.keys(disputes)]) {
+  if (!groupedCountries.has(code)) {
+    throw new Error(`Missing geometry for ${code}`);
   }
-
-  groupedCountries.set(country.cca2, {
-    code: country.cca2,
-    code3: country.cca3,
-    name: country.name.common,
-    continent: resolveContinent(country.region, country.subregion, country.cca2),
-    features: [topologyFeature],
-  });
 }
 
 const atlasBackedCountries = [...groupedCountries.values()]
@@ -227,6 +249,9 @@ const allGeneratedCountries = atlasBackedCountries.map(({ code, code3, name, con
   code3,
   name,
   continent,
+  ...((territoryCodes.has(code) || (Object.hasOwn(disputes, code) && !nonMemberObserverStateCodes.has(code))) && {
+    territory: true,
+  }),
 }));
 
 const geoJsonFeatureByCode = new Map([
@@ -239,6 +264,7 @@ const geoJsonFeatureByCode = new Map([
         code3: country.code3,
         name: country.name,
         continent: country.continent,
+        ...((territoryCodes.has(country.code) || Object.hasOwn(disputes, country.code)) && { territory: true }),
       },
       geometry: buildCountryGeometry(country.feature),
     },
@@ -289,6 +315,7 @@ export interface CountryRecord {
   code3: string;
   name: string;
   continent: ContinentKey;
+  territory?: boolean;
 }
 
 export const countries: CountryRecord[] = ${JSON.stringify(allGeneratedCountries, null, 2)};

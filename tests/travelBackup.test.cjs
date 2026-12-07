@@ -38,7 +38,7 @@ test("malformed backups, unsupported versions, and invalid statuses are rejected
   for (const value of [
     "not JSON",
     "{}",
-    JSON.stringify({ ...backup, version: 3 }),
+    JSON.stringify({ ...backup, version: 99 }),
     JSON.stringify({ ...backup, statuses: [] }),
     JSON.stringify({ ...backup, statuses: { ZZ: "visited" } }),
     JSON.stringify({ ...backup, statuses: { FR: "unmarked" } }),

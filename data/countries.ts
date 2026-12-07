@@ -5,14 +5,36 @@ export interface CountryRecord {
   code3: string;
   name: string;
   continent: ContinentKey;
+  territory?: boolean;
 }
 
 export const countries: CountryRecord[] = [
+  {
+    "code": "ABK",
+    "code3": "ABK",
+    "name": "Abkhazia",
+    "continent": "Asia",
+    "territory": true
+  },
+  {
+    "code": "ABY",
+    "code3": "ABY",
+    "name": "Abyei",
+    "continent": "Africa",
+    "territory": true
+  },
   {
     "code": "AF",
     "code3": "AFG",
     "name": "Afghanistan",
     "continent": "Asia"
+  },
+  {
+    "code": "AX",
+    "code3": "ALA",
+    "name": "Åland Islands",
+    "continent": "Europe",
+    "territory": true
   },
   {
     "code": "AL",
@@ -27,6 +49,13 @@ export const countries: CountryRecord[] = [
     "continent": "Africa"
   },
   {
+    "code": "AS",
+    "code3": "ASM",
+    "name": "American Samoa",
+    "continent": "Oceania",
+    "territory": true
+  },
+  {
     "code": "AD",
     "code3": "AND",
     "name": "Andorra",
@@ -37,6 +66,13 @@ export const countries: CountryRecord[] = [
     "code3": "AGO",
     "name": "Angola",
     "continent": "Africa"
+  },
+  {
+    "code": "AI",
+    "code3": "AIA",
+    "name": "Anguilla",
+    "continent": "North America",
+    "territory": true
   },
   {
     "code": "AQ",
@@ -61,6 +97,13 @@ export const countries: CountryRecord[] = [
     "code3": "ARM",
     "name": "Armenia",
     "continent": "Asia"
+  },
+  {
+    "code": "AW",
+    "code3": "ABW",
+    "name": "Aruba",
+    "continent": "North America",
+    "territory": true
   },
   {
     "code": "AU",
@@ -129,6 +172,13 @@ export const countries: CountryRecord[] = [
     "continent": "Africa"
   },
   {
+    "code": "BM",
+    "code3": "BMU",
+    "name": "Bermuda",
+    "continent": "North America",
+    "territory": true
+  },
+  {
     "code": "BT",
     "code3": "BTN",
     "name": "Bhutan",
@@ -157,6 +207,13 @@ export const countries: CountryRecord[] = [
     "code3": "BRA",
     "name": "Brazil",
     "continent": "South America"
+  },
+  {
+    "code": "VG",
+    "code3": "VGB",
+    "name": "British Virgin Islands",
+    "continent": "North America",
+    "territory": true
   },
   {
     "code": "BN",
@@ -207,6 +264,13 @@ export const countries: CountryRecord[] = [
     "continent": "Africa"
   },
   {
+    "code": "KY",
+    "code3": "CYM",
+    "name": "Cayman Islands",
+    "continent": "North America",
+    "territory": true
+  },
+  {
     "code": "CF",
     "code3": "CAF",
     "name": "Central African Republic",
@@ -231,6 +295,20 @@ export const countries: CountryRecord[] = [
     "continent": "Asia"
   },
   {
+    "code": "CX",
+    "code3": "CXR",
+    "name": "Christmas Island",
+    "continent": "Oceania",
+    "territory": true
+  },
+  {
+    "code": "CC",
+    "code3": "CCK",
+    "name": "Cocos (Keeling) Islands",
+    "continent": "Oceania",
+    "territory": true
+  },
+  {
     "code": "CO",
     "code3": "COL",
     "name": "Colombia",
@@ -243,10 +321,24 @@ export const countries: CountryRecord[] = [
     "continent": "Africa"
   },
   {
+    "code": "CK",
+    "code3": "COK",
+    "name": "Cook Islands",
+    "continent": "Oceania",
+    "territory": true
+  },
+  {
     "code": "CR",
     "code3": "CRI",
     "name": "Costa Rica",
     "continent": "North America"
+  },
+  {
+    "code": "CRM",
+    "code3": "CRM",
+    "name": "Crimea",
+    "continent": "Europe",
+    "territory": true
   },
   {
     "code": "HR",
@@ -259,6 +351,13 @@ export const countries: CountryRecord[] = [
     "code3": "CUB",
     "name": "Cuba",
     "continent": "North America"
+  },
+  {
+    "code": "CW",
+    "code3": "CUW",
+    "name": "Curaçao",
+    "continent": "North America",
+    "territory": true
   },
   {
     "code": "CY",
@@ -351,6 +450,20 @@ export const countries: CountryRecord[] = [
     "continent": "Africa"
   },
   {
+    "code": "FK",
+    "code3": "FLK",
+    "name": "Falkland Islands",
+    "continent": "South America",
+    "territory": true
+  },
+  {
+    "code": "FO",
+    "code3": "FRO",
+    "name": "Faroe Islands",
+    "continent": "Europe",
+    "territory": true
+  },
+  {
     "code": "FJ",
     "code3": "FJI",
     "name": "Fiji",
@@ -367,6 +480,20 @@ export const countries: CountryRecord[] = [
     "code3": "FRA",
     "name": "France",
     "continent": "Europe"
+  },
+  {
+    "code": "GF",
+    "code3": "GUF",
+    "name": "French Guiana",
+    "continent": "South America",
+    "territory": true
+  },
+  {
+    "code": "PF",
+    "code3": "PYF",
+    "name": "French Polynesia",
+    "continent": "Oceania",
+    "territory": true
   },
   {
     "code": "GA",
@@ -399,10 +526,31 @@ export const countries: CountryRecord[] = [
     "continent": "Africa"
   },
   {
+    "code": "GI",
+    "code3": "GIB",
+    "name": "Gibraltar",
+    "continent": "Europe",
+    "territory": true
+  },
+  {
+    "code": "GOL",
+    "code3": "GOL",
+    "name": "Golan Heights",
+    "continent": "Asia",
+    "territory": true
+  },
+  {
     "code": "GR",
     "code3": "GRC",
     "name": "Greece",
     "continent": "Europe"
+  },
+  {
+    "code": "GL",
+    "code3": "GRL",
+    "name": "Greenland",
+    "continent": "North America",
+    "territory": true
   },
   {
     "code": "GD",
@@ -411,10 +559,31 @@ export const countries: CountryRecord[] = [
     "continent": "North America"
   },
   {
+    "code": "GP",
+    "code3": "GLP",
+    "name": "Guadeloupe",
+    "continent": "North America",
+    "territory": true
+  },
+  {
+    "code": "GU",
+    "code3": "GUM",
+    "name": "Guam",
+    "continent": "Oceania",
+    "territory": true
+  },
+  {
     "code": "GT",
     "code3": "GTM",
     "name": "Guatemala",
     "continent": "North America"
+  },
+  {
+    "code": "GG",
+    "code3": "GGY",
+    "name": "Guernsey",
+    "continent": "Europe",
+    "territory": true
   },
   {
     "code": "GN",
@@ -445,6 +614,13 @@ export const countries: CountryRecord[] = [
     "code3": "HND",
     "name": "Honduras",
     "continent": "North America"
+  },
+  {
+    "code": "HK",
+    "code3": "HKG",
+    "name": "Hong Kong",
+    "continent": "Asia",
+    "territory": true
   },
   {
     "code": "HU",
@@ -489,6 +665,13 @@ export const countries: CountryRecord[] = [
     "continent": "Europe"
   },
   {
+    "code": "IM",
+    "code3": "IMN",
+    "name": "Isle of Man",
+    "continent": "Europe",
+    "territory": true
+  },
+  {
     "code": "IL",
     "code3": "ISR",
     "name": "Israel",
@@ -513,10 +696,24 @@ export const countries: CountryRecord[] = [
     "continent": "North America"
   },
   {
+    "code": "JAK",
+    "code3": "JAK",
+    "name": "Jammu and Kashmir",
+    "continent": "Asia",
+    "territory": true
+  },
+  {
     "code": "JP",
     "code3": "JPN",
     "name": "Japan",
     "continent": "Asia"
+  },
+  {
+    "code": "JE",
+    "code3": "JEY",
+    "name": "Jersey",
+    "continent": "Europe",
+    "territory": true
   },
   {
     "code": "JO",
@@ -541,6 +738,13 @@ export const countries: CountryRecord[] = [
     "code3": "KIR",
     "name": "Kiribati",
     "continent": "Oceania"
+  },
+  {
+    "code": "XK",
+    "code3": "XK",
+    "name": "Kosovo",
+    "continent": "Europe",
+    "territory": true
   },
   {
     "code": "KW",
@@ -609,6 +813,13 @@ export const countries: CountryRecord[] = [
     "continent": "Europe"
   },
   {
+    "code": "MO",
+    "code3": "MAC",
+    "name": "Macau",
+    "continent": "Asia",
+    "territory": true
+  },
+  {
     "code": "MG",
     "code3": "MDG",
     "name": "Madagascar",
@@ -651,6 +862,13 @@ export const countries: CountryRecord[] = [
     "continent": "Oceania"
   },
   {
+    "code": "MQ",
+    "code3": "MTQ",
+    "name": "Martinique",
+    "continent": "North America",
+    "territory": true
+  },
+  {
     "code": "MR",
     "code3": "MRT",
     "name": "Mauritania",
@@ -661,6 +879,13 @@ export const countries: CountryRecord[] = [
     "code3": "MUS",
     "name": "Mauritius",
     "continent": "Africa"
+  },
+  {
+    "code": "YT",
+    "code3": "MYT",
+    "name": "Mayotte",
+    "continent": "Africa",
+    "territory": true
   },
   {
     "code": "MX",
@@ -697,6 +922,13 @@ export const countries: CountryRecord[] = [
     "code3": "MNE",
     "name": "Montenegro",
     "continent": "Europe"
+  },
+  {
+    "code": "MS",
+    "code3": "MSR",
+    "name": "Montserrat",
+    "continent": "North America",
+    "territory": true
   },
   {
     "code": "MA",
@@ -741,6 +973,13 @@ export const countries: CountryRecord[] = [
     "continent": "Europe"
   },
   {
+    "code": "NC",
+    "code3": "NCL",
+    "name": "New Caledonia",
+    "continent": "Oceania",
+    "territory": true
+  },
+  {
     "code": "NZ",
     "code3": "NZL",
     "name": "New Zealand",
@@ -765,6 +1004,20 @@ export const countries: CountryRecord[] = [
     "continent": "Africa"
   },
   {
+    "code": "NU",
+    "code3": "NIU",
+    "name": "Niue",
+    "continent": "Oceania",
+    "territory": true
+  },
+  {
+    "code": "NF",
+    "code3": "NFK",
+    "name": "Norfolk Island",
+    "continent": "Oceania",
+    "territory": true
+  },
+  {
     "code": "KP",
     "code3": "PRK",
     "name": "North Korea",
@@ -775,6 +1028,20 @@ export const countries: CountryRecord[] = [
     "code3": "MKD",
     "name": "North Macedonia",
     "continent": "Europe"
+  },
+  {
+    "code": "NCY",
+    "code3": "NCY",
+    "name": "Northern Cyprus",
+    "continent": "Asia",
+    "territory": true
+  },
+  {
+    "code": "MP",
+    "code3": "MNP",
+    "name": "Northern Mariana Islands",
+    "continent": "Oceania",
+    "territory": true
   },
   {
     "code": "NO",
@@ -837,6 +1104,13 @@ export const countries: CountryRecord[] = [
     "continent": "Asia"
   },
   {
+    "code": "PN",
+    "code3": "PCN",
+    "name": "Pitcairn Islands",
+    "continent": "Oceania",
+    "territory": true
+  },
+  {
     "code": "PL",
     "code3": "POL",
     "name": "Poland",
@@ -849,6 +1123,13 @@ export const countries: CountryRecord[] = [
     "continent": "Europe"
   },
   {
+    "code": "PR",
+    "code3": "PRI",
+    "name": "Puerto Rico",
+    "continent": "North America",
+    "territory": true
+  },
+  {
     "code": "QA",
     "code3": "QAT",
     "name": "Qatar",
@@ -859,6 +1140,13 @@ export const countries: CountryRecord[] = [
     "code3": "COG",
     "name": "Republic of the Congo",
     "continent": "Africa"
+  },
+  {
+    "code": "RE",
+    "code3": "REU",
+    "name": "Réunion",
+    "continent": "Africa",
+    "territory": true
   },
   {
     "code": "RO",
@@ -879,6 +1167,20 @@ export const countries: CountryRecord[] = [
     "continent": "Africa"
   },
   {
+    "code": "BL",
+    "code3": "BLM",
+    "name": "Saint Barthélemy",
+    "continent": "North America",
+    "territory": true
+  },
+  {
+    "code": "SH",
+    "code3": "SHN",
+    "name": "Saint Helena, Ascension and Tristan da Cunha",
+    "continent": "Africa",
+    "territory": true
+  },
+  {
     "code": "KN",
     "code3": "KNA",
     "name": "Saint Kitts and Nevis",
@@ -889,6 +1191,20 @@ export const countries: CountryRecord[] = [
     "code3": "LCA",
     "name": "Saint Lucia",
     "continent": "North America"
+  },
+  {
+    "code": "MF",
+    "code3": "MAF",
+    "name": "Saint Martin",
+    "continent": "North America",
+    "territory": true
+  },
+  {
+    "code": "PM",
+    "code3": "SPM",
+    "name": "Saint Pierre and Miquelon",
+    "continent": "North America",
+    "territory": true
   },
   {
     "code": "VC",
@@ -951,6 +1267,13 @@ export const countries: CountryRecord[] = [
     "continent": "Asia"
   },
   {
+    "code": "SX",
+    "code3": "SXM",
+    "name": "Sint Maarten",
+    "continent": "North America",
+    "territory": true
+  },
+  {
     "code": "SK",
     "code3": "SVK",
     "name": "Slovakia",
@@ -975,6 +1298,13 @@ export const countries: CountryRecord[] = [
     "continent": "Africa"
   },
   {
+    "code": "SOL",
+    "code3": "SOL",
+    "name": "Somaliland",
+    "continent": "Africa",
+    "territory": true
+  },
+  {
     "code": "ZA",
     "code3": "ZAF",
     "name": "South Africa",
@@ -985,6 +1315,13 @@ export const countries: CountryRecord[] = [
     "code3": "KOR",
     "name": "South Korea",
     "continent": "Asia"
+  },
+  {
+    "code": "OSS",
+    "code3": "OSS",
+    "name": "South Ossetia",
+    "continent": "Asia",
+    "territory": true
   },
   {
     "code": "SS",
@@ -1017,6 +1354,13 @@ export const countries: CountryRecord[] = [
     "continent": "South America"
   },
   {
+    "code": "SJ",
+    "code3": "SJM",
+    "name": "Svalbard and Jan Mayen",
+    "continent": "Europe",
+    "territory": true
+  },
+  {
     "code": "SE",
     "code3": "SWE",
     "name": "Sweden",
@@ -1033,6 +1377,13 @@ export const countries: CountryRecord[] = [
     "code3": "SYR",
     "name": "Syria",
     "continent": "Asia"
+  },
+  {
+    "code": "TW",
+    "code3": "TWN",
+    "name": "Taiwan",
+    "continent": "Asia",
+    "territory": true
   },
   {
     "code": "TJ",
@@ -1065,10 +1416,24 @@ export const countries: CountryRecord[] = [
     "continent": "Africa"
   },
   {
+    "code": "TK",
+    "code3": "TKL",
+    "name": "Tokelau",
+    "continent": "Oceania",
+    "territory": true
+  },
+  {
     "code": "TO",
     "code3": "TON",
     "name": "Tonga",
     "continent": "Oceania"
+  },
+  {
+    "code": "TRN",
+    "code3": "TRN",
+    "name": "Transnistria",
+    "continent": "Europe",
+    "territory": true
   },
   {
     "code": "TT",
@@ -1093,6 +1458,13 @@ export const countries: CountryRecord[] = [
     "code3": "TKM",
     "name": "Turkmenistan",
     "continent": "Asia"
+  },
+  {
+    "code": "TC",
+    "code3": "TCA",
+    "name": "Turks and Caicos Islands",
+    "continent": "North America",
+    "territory": true
   },
   {
     "code": "TV",
@@ -1131,6 +1503,13 @@ export const countries: CountryRecord[] = [
     "continent": "North America"
   },
   {
+    "code": "VI",
+    "code3": "VIR",
+    "name": "United States Virgin Islands",
+    "continent": "North America",
+    "territory": true
+  },
+  {
     "code": "UY",
     "code3": "URY",
     "name": "Uruguay",
@@ -1165,6 +1544,20 @@ export const countries: CountryRecord[] = [
     "code3": "VNM",
     "name": "Vietnam",
     "continent": "Asia"
+  },
+  {
+    "code": "WF",
+    "code3": "WLF",
+    "name": "Wallis and Futuna",
+    "continent": "Oceania",
+    "territory": true
+  },
+  {
+    "code": "EH",
+    "code3": "ESH",
+    "name": "Western Sahara",
+    "continent": "Africa",
+    "territory": true
   },
   {
     "code": "YE",

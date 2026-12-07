@@ -1,9 +1,12 @@
+import { VisitDates } from "./VisitDates";
 import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import type { CountryRecord } from "../data/countries";
+import { useCountryStatuses } from "../hooks/useCountryStatuses";
+import { disputedTerritoryOptions, getTerritoryParent } from "../utils/territoryCounting";
+import { countriesByCode, type CountryRecord } from "../data/countries";
 import { getCountryDivisionLabel, getRegionsForCountry } from "../data/regions";
 import { useThemePreference } from "../hooks/useThemePreference";
 import type { CountryStatus, RegionStatusMap } from "../theme/types";
@@ -14,6 +17,9 @@ import { percentage } from "../utils/stats";
 interface CountryInfoSheetProps {
   country: CountryRecord;
   status: CountryStatus;
+  countedStatus?: CountryStatus;
+  contributingTerritories?: { code: string; status: CountryStatus }[];
+  onSelectTerritory?: (code: string) => void;
   regionStatuses?: RegionStatusMap;
   onClose: () => void;
   onShowOnMap?: () => void;
@@ -49,6 +55,9 @@ const actionOptions = COUNTRY_STATUS_ORDER.map((value) => ({
 export function CountryInfoSheet({
   country,
   status,
+  countedStatus = status,
+  contributingTerritories = [],
+  onSelectTerritory,
   regionStatuses = {},
   onClose,
   onShowOnMap,
@@ -57,6 +66,8 @@ export function CountryInfoSheet({
   onSelectStatus,
 }: CountryInfoSheetProps) {
   const { theme } = useThemePreference();
+  const { territoryParents } = useCountryStatuses();
+  const countedAs = getTerritoryParent(country.code, territoryParents);
   const insets = useSafeAreaInsets();
   const [pendingStatus, setPendingStatus] = useState<CountryStatus | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -77,7 +88,7 @@ export function CountryInfoSheet({
     unmarked: theme.colors.cardAlt,
     visited: theme.colors.successSoft,
     wishlisted: theme.colors.warningSoft,
-  }[status];
+  }[countedStatus];
   const isWriting = pendingStatus !== null;
   const pluralLower = divisionLabel.plural.toLowerCase();
 
@@ -100,6 +111,7 @@ export function CountryInfoSheet({
         />
         <ScrollView
           accessibilityViewIsModal
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.sheetContent, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}
           style={[
             styles.sheet,
@@ -115,11 +127,16 @@ export function CountryInfoSheet({
               <Text style={[styles.continentText, { color: theme.colors.textMuted }]}>
                 {country.continent}
               </Text>
+              {disputedTerritoryOptions[country.code] ? (
+                <Text style={[styles.continentText, { color: theme.colors.textMuted }]}>
+                  {countedAs === country.code ? "Counts separately" : `Counts as ${countriesByCode[countedAs].name}`}
+                </Text>
+              ) : null}
             </View>
             <View style={styles.headerActions}>
               <View style={[styles.badge, { backgroundColor: badgeBackgroundColor }]}>
                 <Text style={[styles.badgeText, { color: theme.colors.text }]}>
-                  {getCountryStatusLabel(status)}
+                  {getCountryStatusLabel(countedStatus)}
                 </Text>
               </View>
               <Pressable
@@ -142,6 +159,29 @@ export function CountryInfoSheet({
             </View>
           </View>
 
+          {onSelectTerritory && contributingTerritories.length > 0 ? (
+            <View style={[styles.regionsCard, { backgroundColor: theme.colors.cardAlt, borderColor: theme.colors.border }]}>
+              <Text style={[styles.regionsTitle, { color: theme.colors.text }]}>Territories counted here</Text>
+              {contributingTerritories.map(({ code, status: territoryStatus }) => (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={isWriting}
+                  key={code}
+                  onPress={() => onSelectTerritory(code)}
+                  style={styles.mapAction}
+                >
+                  <Text style={[styles.actionLabel, { color: theme.colors.primary }]}>{countriesByCode[code].name}</Text>
+                  <Text style={{ color: theme.colors.textMuted }}>{getCountryStatusLabel(territoryStatus)}</Text>
+                  <MaterialCommunityIcons color={theme.colors.textMuted} name="chevron-right" size={18} />
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          {contributingTerritories.length > 0 ? (
+            <Text style={[styles.continentText, { color: theme.colors.textMuted }]}>
+              Status for {country.name} itself
+            </Text>
+          ) : null}
           <View style={styles.actionsRow}>
             {actionOptions.map((option) => {
               const selected = option.value === status;
@@ -196,6 +236,8 @@ export function CountryInfoSheet({
               );
             })}
           </View>
+
+          <VisitDates code={country.code} />
 
           {regionCounts.total > 0 ? (
             <View

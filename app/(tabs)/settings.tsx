@@ -4,6 +4,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import { GeostatsSyncSettings } from "../../components/GeostatsSyncSettings";
 import { ThemePreviewCard } from "../../components/ThemePreviewCard";
+import { TravelCountingSettings } from "../../components/TravelCountingSettings";
 import { TravelBackupSettings } from "../../components/TravelBackupSettings";
 import { useThemePreference } from "../../hooks/useThemePreference";
 import type { ThemePreference } from "../../theme/types";
@@ -50,7 +51,7 @@ export default function SettingsScreen() {
 
   return (
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.colors.background }]} edges={["top"]}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Text style={[styles.title, { color: theme.colors.text }]}>Appearance</Text>
         </View>
@@ -70,6 +71,7 @@ export default function SettingsScreen() {
         {themeError ? (
           <Text style={[styles.errorText, { color: theme.colors.warning }]}>{themeError}</Text>
         ) : null}
+        <TravelCountingSettings />
         <GeostatsSyncSettings />
         <TravelBackupSettings />
       </ScrollView>

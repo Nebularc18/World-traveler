@@ -32,13 +32,20 @@ function describeSyncResult(result: GeostatsSyncRunResult | null): { message: st
     return { message: result.error, error: true };
   }
   if (result.status === "not_modified") {
-    return { message: "Up to date. No new countries from Geostats." };
+    return { message: "Up to date. No changes from Geostats." };
   }
-  if (result.addedCodes.length === 0) {
-    return { message: "Synced with Geostats. All synced countries were already marked visited." };
+  const dates = result.addedVisitDates ?? 0;
+  if (result.addedCodes.length === 0 && dates === 0) {
+    return { message: "Up to date. No new visits from Geostats." };
   }
-  const noun = result.addedCodes.length === 1 ? "country" : "countries";
-  return { message: `Synced with Geostats. Marked ${result.addedCodes.length} new ${noun} as visited.` };
+  const changes = [];
+  if (result.addedCodes.length > 0) {
+    changes.push(`${result.addedCodes.length} new ${result.addedCodes.length === 1 ? "destination" : "destinations"}`);
+  }
+  if (dates > 0) {
+    changes.push(`${dates} visit ${dates === 1 ? "date" : "dates"}`);
+  }
+  return { message: `Imported ${changes.join(" and ")} from Geostats.` };
 }
 
 export function GeostatsSyncSettings() {
@@ -159,8 +166,7 @@ export function GeostatsSyncSettings() {
       </View>
 
       <Text style={[styles.description, { color: colors.textMuted }]}>
-        Automatically mark newly found Geostats cache countries as visited. Existing visited countries are never
-        overwritten, and wishlisted countries are upgraded to visited.
+        Mark destinations visited using your Geostats finds. Visit dates are added when the feed provides them.
       </Text>
 
       {!isLoaded ? (

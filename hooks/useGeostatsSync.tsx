@@ -29,13 +29,14 @@ interface GeostatsSyncContextValue {
 const GeostatsSyncContext = createContext<GeostatsSyncContextValue | null>(null);
 
 export function GeostatsSyncProvider({ children }: { children: ReactNode }) {
-  const { loadState, mergeVisitedCountries } = useCountryStatuses();
+  const { loadState, homeCountry, mergeVisitedCountries } = useCountryStatuses();
   const [config, setConfig] = useState<GeostatsSyncConfig | null>(null);
   const [isLoaded, setIsLoaded] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
 
   const configRef = useRef<GeostatsSyncConfig | null>(null);
   const loadStateRef = useRef(loadState);
+  const homeCountryRef = useRef(homeCountry);
   const connectionVersionRef = useRef(0);
   const inFlightSyncRef = useRef<Promise<GeostatsSyncRunResult | null> | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -43,6 +44,7 @@ export function GeostatsSyncProvider({ children }: { children: ReactNode }) {
   const hasRunStartupSyncRef = useRef(false);
 
   loadStateRef.current = loadState;
+  homeCountryRef.current = homeCountry;
 
   useEffect(() => {
     let active = true;
@@ -92,12 +94,13 @@ export function GeostatsSyncProvider({ children }: { children: ReactNode }) {
 
       const promise = syncGeostatsCountries({
         config: targetConfig,
+        homeCountry: homeCountryRef.current,
         signal: abortController?.signal,
-        mergeVisitedCountries: async (codes) => {
+        mergeVisitedCountries: async (codes, dates) => {
           if (connectionVersionRef.current !== runVersion) {
             return [];
           }
-          return mergeVisitedCountries(codes);
+          return mergeVisitedCountries(codes, dates);
         },
         saveConfig: async (nextConfig) => {
           if (connectionVersionRef.current !== runVersion) {

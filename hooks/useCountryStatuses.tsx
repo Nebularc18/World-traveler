@@ -10,7 +10,8 @@ import {
 } from "../storage/countryStatusStorage";
 import type { CountryStatus, CountryStatusMap, RegionStatus, RegionStatusMap } from "../theme/types";
 import { applyCountryStatus, revertCountryStatus, type CountryStatusChange } from "../utils/countryStatusChange";
-import { mergeGeostatsVisitedCountries } from "../utils/geostatsSync";
+import { isVisitDate, mergeVisitDates, type VisitDates } from "../utils/visitDates";
+import { mergeGeostatsHistory, type GeostatsMergeSummary } from "../utils/geostatsSync";
 import {
   applyRegionStatusWithCountry,
   clearCountryRegionStatuses,
@@ -30,7 +31,13 @@ interface CountryStatusesContextValue {
   discardCorruptHistory: () => void;
   readHistory: () => Promise<TravelHistory>;
   restoreHistory: (backup: TravelHistory) => Promise<void>;
-  mergeVisitedCountries: (codes: readonly string[]) => Promise<string[]>;
+  mergeVisitedCountries: (codes: readonly string[], dates?: VisitDates) => Promise<GeostatsMergeSummary>;
+  visitDates: VisitDates;
+  homeCountry: string | null;
+  territoryParents: Record<string, string>;
+  setHomeCountry: (code: string | null) => Promise<void>;
+  setTerritoryParent: (code: string, parent: string) => Promise<void>;
+  changeVisitDate: (code: string, date: string, remove?: boolean) => Promise<void>;
   setCountryStatus: (code: string, status: CountryStatus) => Promise<void>;
   setRegionStatus: (regionCode: string, status: RegionStatus) => Promise<void>;
   toggleRegionVisited: (regionCode: string) => Promise<void>;
@@ -45,6 +52,7 @@ const CountryStatusesContext = createContext<CountryStatusesContextValue | null>
 export function CountryStatusesProvider({ children }: { children: ReactNode }) {
   const [statuses, setStatuses] = useState<CountryStatusMap>({});
   const [regionStatuses, setRegionStatuses] = useState<RegionStatusMap>({});
+  const [travelDetails, setTravelDetails] = useState<Pick<TravelHistory, "visitDates" | "homeCountry" | "territoryParents">>({});
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [recentChange, setRecentChange] = useState<SavedCountryStatusChange | null>(null);
   const changeId = useRef(0);
@@ -63,6 +71,7 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
           const history = await getStoredTravelHistory({ discardCorrupt });
           setStatuses(history.statuses);
           setRegionStatuses(history.regionStatuses);
+          setTravelDetails(history);
           setLoadState("ready");
         } catch (error) {
           if (error instanceof CorruptCountryStatusesError) {
@@ -103,14 +112,21 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
     (backup: TravelHistory) =>
       queueStorage(async () => {
         const next = await updateStoredCountryStatuses(
-          (current, _revisions, currentRegions) => ({
+          (current, _revisions, currentRegions, snapshot) => ({
             statuses: { ...current, ...backup.statuses },
             regionStatuses: { ...currentRegions, ...backup.regionStatuses },
+            visitDates: mergeVisitDates(snapshot.visitDates ?? {}, backup.visitDates ?? {}),
+            ignoredVisitDates: mergeVisitDates(snapshot.ignoredVisitDates ?? {}, backup.ignoredVisitDates ?? {}),
+            homeCountry: backup.homeCountry,
+            territoryParents: backup.territoryParents
+              ? { ...snapshot.territoryParents, ...backup.territoryParents }
+              : undefined,
           }),
           { recoverCorrupt: loadState === "corrupt", refreshCodes: Object.keys(backup.statuses) },
         );
         setStatuses(next.statuses);
         setRegionStatuses(next.regionStatuses);
+        setTravelDetails(next);
         setRecentChange(null);
         setLoadState("ready");
       }),
@@ -118,21 +134,81 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
   );
 
   const mergeVisitedCountries = useCallback(
-    (codes: readonly string[]) =>
+    (codes: readonly string[], dates: VisitDates = {}) =>
       queueStorage(async () => {
         let addedCodes: string[] = [];
-        const next = await updateStoredCountryStatuses((current) => {
-          const result = mergeGeostatsVisitedCountries(current, codes);
+        let addedVisitDates = 0;
+        const next = await updateStoredCountryStatuses((current, _revisions, currentRegions, snapshot) => {
+          const result = mergeGeostatsHistory(snapshot, codes, dates);
           addedCodes = result.addedCodes;
-          return result.nextStatuses;
+          addedVisitDates = result.addedVisitDates;
+          return {
+            statuses: result.nextStatuses,
+            regionStatuses: currentRegions,
+            visitDates: result.visitDates,
+          };
         });
-        if (addedCodes.length > 0) {
-          setStatuses(next.statuses);
-        }
-        return addedCodes;
+        setStatuses(next.statuses);
+        setTravelDetails(next);
+        return { addedCodes, addedVisitDates };
       }),
     [queueStorage],
   );
+
+  const setHomeCountry = useCallback((code: string | null) =>
+    queueStorage(async () => {
+      const next = await updateStoredCountryStatuses((_current, _revisions, _regions, snapshot) => ({
+        ...snapshot,
+        homeCountry: code,
+      }));
+      setTravelDetails(next);
+    }), [queueStorage]);
+
+  const setTerritoryParent = useCallback((code: string, parent: string) =>
+    queueStorage(async () => {
+      const next = await updateStoredCountryStatuses((_current, _revisions, _regions, snapshot) => ({
+        ...snapshot,
+        territoryParents: { ...snapshot.territoryParents, [code]: parent },
+      }));
+      setTravelDetails(next);
+    }), [queueStorage]);
+
+  const changeVisitDate = useCallback((code: string, date: string, remove = false) =>
+    queueStorage(async () => {
+      if (!isVisitDate(date)) {
+        throw new Error("Enter a year or a valid date.");
+      }
+      const next = await updateStoredCountryStatuses((current, _revisions, _regions, snapshot) => {
+        const dates = snapshot.visitDates?.[code] ?? [];
+        const visitDates = { ...snapshot.visitDates };
+        const ignoredVisitDates = { ...snapshot.ignoredVisitDates };
+        const ignored = ignoredVisitDates[code] ?? [];
+        if (remove) {
+          ignoredVisitDates[code] = [...new Set([...ignored, date])].sort();
+        } else if (ignored.length > 0) {
+          const remaining = ignored.filter((saved) => saved !== date);
+          if (remaining.length > 0) {
+            ignoredVisitDates[code] = remaining;
+          } else {
+            delete ignoredVisitDates[code];
+          }
+        }
+        const updated = remove ? dates.filter((saved) => saved !== date) : [...new Set([...dates, date])].sort();
+        if (updated.length > 0) {
+          visitDates[code] = updated;
+        } else {
+          delete visitDates[code];
+        }
+        return {
+          ...snapshot,
+          statuses: !remove && current[code] !== "visited" ? { ...current, [code]: "visited" } : current,
+          visitDates,
+          ignoredVisitDates,
+        };
+      });
+      setStatuses(next.statuses);
+      setTravelDetails(next);
+    }), [queueStorage]);
 
   const setCountryStatus = useCallback(
     (code: string, status: CountryStatus) =>
@@ -249,6 +325,12 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
       readHistory,
       restoreHistory,
       mergeVisitedCountries,
+      visitDates: travelDetails.visitDates ?? {},
+      homeCountry: travelDetails.homeCountry ?? null,
+      territoryParents: travelDetails.territoryParents ?? {},
+      setHomeCountry,
+      setTerritoryParent,
+      changeVisitDate,
       setCountryStatus,
       setRegionStatus,
       toggleRegionVisited,
@@ -266,6 +348,10 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
       readHistory,
       restoreHistory,
       mergeVisitedCountries,
+      travelDetails,
+      setHomeCountry,
+      setTerritoryParent,
+      changeVisitDate,
       setCountryStatus,
       setRegionStatus,
       toggleRegionVisited,

@@ -1,0 +1,25 @@
+{
+  "territories": [
+    "AI", "AS", "AW", "AX", "BL", "BM", "CC", "CK", "CW", "CX", "FO", "GF",
+    "GG", "GI", "GL", "GP", "GU", "HK", "IM", "JE", "KY", "MF", "MO", "MP",
+    "MQ", "MS", "NC", "NF", "NU", "PF", "PM", "PN", "PR", "RE", "SH", "SJ",
+    "SX", "TC", "TK", "VG", "VI", "WF", "YT"
+  ],
+  "disputes": {
+    "ABK": { "name": "Abkhazia", "continent": "Asia", "choices": ["GE"] },
+    "ABY": { "name": "Abyei", "continent": "Africa", "choices": ["SD", "SS"], "defaultParent": "ABY" },
+    "CRM": { "name": "Crimea", "continent": "Europe", "choices": ["UA", "RU"] },
+    "EH": { "choices": ["MA"], "defaultParent": "EH" },
+    "FK": { "choices": ["GB", "AR"], "defaultParent": "FK" },
+    "GI": { "choices": ["GB", "ES"], "defaultParent": "GI" },
+    "GOL": { "name": "Golan Heights", "continent": "Asia", "choices": ["SY", "IL"] },
+    "JAK": { "name": "Jammu and Kashmir", "continent": "Asia", "choices": ["IN", "PK"] },
+    "NCY": { "name": "Northern Cyprus", "continent": "Asia", "choices": ["CY", "TR"] },
+    "OSS": { "name": "South Ossetia", "continent": "Asia", "choices": ["GE"] },
+    "PS": { "choices": ["IL"], "defaultParent": "PS" },
+    "SOL": { "name": "Somaliland", "continent": "Africa", "choices": ["SO"] },
+    "TRN": { "name": "Transnistria", "continent": "Europe", "choices": ["MD"] },
+    "TW": { "choices": ["CN"], "defaultParent": "TW" },
+    "XK": { "name": "Kosovo", "continent": "Europe", "choices": ["RS"], "defaultParent": "XK" }
+  }
+}

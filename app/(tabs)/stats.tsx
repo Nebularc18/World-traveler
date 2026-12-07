@@ -14,10 +14,10 @@ import { calculateTravelStats, formatPercentage } from "../../utils/stats";
 export default function StatsScreen() {
   const router = useRouter();
   const { theme } = useThemePreference();
-  const { statuses, regionStatuses, loadState } = useCountryStatuses();
+  const { statuses, regionStatuses, territoryParents, loadState } = useCountryStatuses();
   const stats = useMemo(
-    () => calculateTravelStats(countries, statuses, regionStatuses),
-    [regionStatuses, statuses],
+    () => calculateTravelStats(countries, statuses, regionStatuses, territoryParents),
+    [regionStatuses, statuses, territoryParents],
   );
 
   if (loadState !== "ready") {
@@ -34,15 +34,15 @@ export default function StatsScreen() {
         <View style={styles.header}>
           <Text style={[styles.title, { color: theme.colors.text }]}>Travel stats</Text>
           <Text style={[styles.subtitle, { color: theme.colors.textMuted }]}>
-            {stats.totalCountries} tracked countries and {stats.totalRegions.toLocaleString()} regions worldwide.
+            {stats.totalCountries} tracked destinations and {stats.totalRegions.toLocaleString()} regions worldwide.
           </Text>
         </View>
 
         <View style={styles.grid}>
           <StatCard
-            detail={`${formatPercentage(stats.visitedPercentage)} of tracked countries`}
+            detail={`${formatPercentage(stats.visitedPercentage)} of tracked destinations`}
             label="Visited"
-            onPress={() => router.push({ pathname: "/countries", params: { filter: "visited" } })}
+            onPress={() => router.push({ pathname: "/countries", params: { filter: "visited", counted: "1" } })}
             value={String(stats.visitedCount)}
           />
           <StatCard
@@ -57,9 +57,9 @@ export default function StatsScreen() {
             value={String(stats.visitedRegionCount)}
           />
           <StatCard
-            detail={`${formatPercentage(stats.wishlistedPercentage)} of tracked countries`}
+            detail={`${formatPercentage(stats.wishlistedPercentage)} of tracked destinations`}
             label="Wishlist"
-            onPress={() => router.push({ pathname: "/countries", params: { filter: "wishlisted" } })}
+            onPress={() => router.push({ pathname: "/countries", params: { filter: "wishlisted", counted: "1" } })}
             value={String(stats.wishlistedCount)}
           />
           <StatCard
@@ -136,7 +136,7 @@ export default function StatsScreen() {
                 accessibilityHint="Opens the country list for this continent"
                 accessibilityRole="button"
                 key={item.continent}
-                onPress={() => router.push({ pathname: "/countries", params: { continent: item.continent } })}
+                onPress={() => router.push({ pathname: "/countries", params: { continent: item.continent, counted: "1" } })}
                 style={({ pressed }) => [styles.progressRow, pressed && styles.pressed]}
               >
                 <View style={styles.progressRowHeader}>

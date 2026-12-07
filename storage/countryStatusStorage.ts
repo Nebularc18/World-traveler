@@ -8,6 +8,7 @@ import {
   parseStoredCountryStatuses,
   serializeCountryStatusSnapshot,
   updateCountryStatusSnapshot,
+  travelHistoryFromSnapshot,
   type CountryStatusUpdateOptions,
   type TravelHistory,
   type UpdateCountryStatuses,
@@ -20,7 +21,7 @@ export async function getStoredTravelHistory(
 ): Promise<TravelHistory> {
   const snapshot = parseStoredCountryStatuses(await AsyncStorage.getItem(COUNTRY_STATUSES_KEY));
   if (snapshot !== null) {
-    return { statuses: snapshot.statuses, regionStatuses: snapshot.regionStatuses };
+    return travelHistoryFromSnapshot(snapshot);
   }
   if (!discardCorrupt) {
     throw new CorruptCountryStatusesError();
