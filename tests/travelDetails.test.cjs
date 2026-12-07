@@ -3,6 +3,8 @@ const test = require("node:test");
 const { loadTypeScript } = require("./loadTypeScript.cjs");
 
 const { countries, countriesByCode } = loadTypeScript(require.resolve("../data/countries.ts"));
+const { getCountryMapBounds } = loadTypeScript(require.resolve("../utils/countryMapBounds.ts"));
+const { revertCountryStatus } = loadTypeScript(require.resolve("../utils/countryStatusChange.ts"));
 const { WORLD_MAP_GEOJSON } = loadTypeScript(require.resolve("../data/worldMap.ts"));
 const { projectTerritoryCounts } = loadTypeScript(require.resolve("../utils/territoryCounting.ts"));
 const { mergeGeostatsHistory, syncGeostatsCountries, createGeostatsSyncConfig } = loadTypeScript(
@@ -102,6 +104,7 @@ test("territories have map geometry and a counting preference never double-count
   const statuses = { CRM: "visited", UA: "wishlisted", XK: "visited", RS: "visited" };
   const defaults = projectTerritoryCounts(countries, statuses, {});
   assert.equal(defaults.statuses.UA, "visited");
+  assert.deepEqual(defaults.contributors.UA, ["CRM"]);
   assert.equal(defaults.statuses.XK, "visited");
   assert.equal(defaults.statuses.CRM, undefined);
 
@@ -109,6 +112,36 @@ test("territories have map geometry and a counting preference never double-count
   assert.equal(changed.statuses.CRM, "visited");
   assert.equal(changed.statuses.RS, "visited");
   assert.equal(changed.statuses.XK, undefined);
+  assert.deepEqual(changed.contributors.RS, ["XK"]);
+  assert.equal(changed.contributors.UA, undefined);
   assert.equal(changed.statuses.UA, "wishlisted");
   assert.equal(statuses.XK, "visited");
+});
+
+
+test("Tokelau and the Cocos Islands retain focusable polygons for each island", () => {
+  for (const code of ["TK", "CC"]) {
+    const { geometry } = WORLD_MAP_GEOJSON.features.find(({ properties }) => properties.code === code);
+    assert.equal(geometry.type, "MultiPolygon");
+    for (const island of geometry.coordinates) {
+      assert.ok(getCountryMapBounds(code, { type: "Polygon", coordinates: island }), code);
+    }
+  }
+});
+
+test("date-only updates invalidate Undo for the affected destination only", () => {
+  const snapshot = {
+    statuses: { JP: "visited", SE: "visited" },
+    regionStatuses: {},
+    revisions: { JP: "old-jp", SE: "old-se" },
+  };
+  const next = updateCountryStatusSnapshot(snapshot, (_a, _b, _c, current) => ({
+    ...current,
+    visitDates: { JP: ["2024-02-29"] },
+  }));
+  assert.notEqual(next.revisions.JP, "old-jp");
+  assert.equal(next.revisions.SE, "old-se");
+  const oldUndo = { code: "JP", previous: "unmarked", status: "visited", revision: "old-jp" };
+  assert.equal(revertCountryStatus(snapshot.statuses, oldUndo, snapshot.revisions.JP).JP, undefined);
+  assert.equal(revertCountryStatus(next.statuses, oldUndo, next.revisions.JP), next.statuses);
 });

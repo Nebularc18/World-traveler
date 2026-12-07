@@ -124,6 +124,17 @@ function getChangedRegionCountryCodes(previous: RegionStatusMap, next: RegionSta
   return [...changedCountries];
 }
 
+function getChangedVisitCodes(previous: VisitDates = {}, next: VisitDates = {}): string[] {
+  if (previous === next) {
+    return [];
+  }
+  return [...new Set([...Object.keys(previous), ...Object.keys(next)])].filter((code) => {
+    const before = previous[code] ?? [];
+    const after = next[code] ?? [];
+    return before.length !== after.length || before.some((date, index) => date !== after[index]);
+  });
+}
+
 export function updateCountryStatusSnapshot(
   current: CountryStatusSnapshot,
   update: UpdateCountryStatuses,
@@ -138,7 +149,11 @@ export function updateCountryStatusSnapshot(
   const ignoredVisitDates = travelSettings.ignoredVisitDates ?? current.ignoredVisitDates;
   const homeCountry = travelSettings.homeCountry === undefined ? current.homeCountry : travelSettings.homeCountry;
   const territoryParents = travelSettings.territoryParents ?? current.territoryParents;
-  const codes = new Set(refreshCodes);
+  const codes = new Set([
+    ...refreshCodes,
+    ...getChangedVisitCodes(current.visitDates, visitDates),
+    ...getChangedVisitCodes(current.ignoredVisitDates, ignoredVisitDates),
+  ]);
   for (const code of [...Object.keys(current.statuses), ...Object.keys(statuses)]) {
     if (statuses[code] !== current.statuses[code]) {
       codes.add(code);

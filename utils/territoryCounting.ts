@@ -30,17 +30,21 @@ export function projectTerritoryCounts(
 ) {
   const includedCodes = new Set(catalog.map(({ code }) => code));
   const nextStatuses = { ...statuses };
+  const contributors: Partial<Record<string, string[]>> = {};
   const countedCountries = catalog.filter(({ code }) => {
     const parent = getTerritoryParent(code, preferences);
     if (parent === code || !includedCodes.has(parent)) {
       return true;
     }
     const status = statuses[code];
+    if (status === "visited" || status === "wishlisted") {
+      (contributors[parent] ??= []).push(code);
+    }
     if (status === "visited" || (status === "wishlisted" && nextStatuses[parent] !== "visited")) {
       nextStatuses[parent] = status;
     }
     delete nextStatuses[code];
     return false;
   });
-  return { countries: countedCountries, statuses: nextStatuses };
+  return { countries: countedCountries, statuses: nextStatuses, contributors };
 }

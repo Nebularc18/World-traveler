@@ -25,7 +25,7 @@ export default function CountriesScreen() {
   const selectedCountry = getCountryByCode(selectedCode);
   const countedTravel = useMemo(() => counted === "1"
     ? projectTerritoryCounts(countries, statuses, territoryParents)
-    : { countries, statuses }, [counted, statuses, territoryParents]);
+    : null, [counted, statuses, territoryParents]);
 
   function goBack() {
     Keyboard.dismiss();
@@ -43,19 +43,25 @@ export default function CountriesScreen() {
       ) : (
         <CountryList
           key={JSON.stringify([selectedContinent, initialFilter])}
-          catalog={countedTravel.countries}
+          catalog={countedTravel?.countries ?? countries}
           continent={selectedContinent}
           initialFilter={initialFilter}
           onBack={goBack}
           onCountryPress={setSelectedCode}
           regionStatuses={regionStatuses}
-          statuses={countedTravel.statuses}
+          statuses={countedTravel?.statuses ?? statuses}
         />
       )}
       {loadState === "ready" && selectedCountry ? (
         <CountryInfoSheet
           key={selectedCountry.code}
           country={selectedCountry}
+          countedStatus={countedTravel?.statuses[selectedCountry.code]}
+          contributingTerritories={countedTravel?.contributors[selectedCountry.code]?.map((code) => ({
+            code,
+            status: statuses[code] ?? "unmarked",
+          }))}
+          onSelectTerritory={setSelectedCode}
           onClose={() => setSelectedCode(null)}
           onExploreRegionsOnMap={
             Platform.OS !== "web" && hasRegionPolygons(selectedCountry.code)
