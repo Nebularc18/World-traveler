@@ -36,9 +36,12 @@ export function extractVisitYear(date: string): number {
   return Number.parseInt(date.slice(0, 4), 10);
 }
 
-export function getVisitYears(visitDates: VisitDates): number[] {
+export function getVisitYears(visitDates: VisitDates, statuses?: CountryStatusMap): number[] {
   const years = new Set<number>();
-  for (const dates of Object.values(visitDates)) {
+  for (const [code, dates] of Object.entries(visitDates)) {
+    if (statuses && !isVisitedStatus(statuses[code])) {
+      continue;
+    }
     for (const date of dates ?? []) {
       const year = extractVisitYear(date);
       if (Number.isFinite(year)) {
@@ -67,9 +70,12 @@ export function statusesAsOfYear(
     if (!dates || dates.length === 0) {
       continue;
     }
+    const current = statuses[code];
+    if (!isVisitedStatus(current)) {
+      continue;
+    }
     const earliestYear = extractVisitYear(dates[0]);
     if (earliestYear <= year) {
-      const current = statuses[code];
       result[code] = current === "lived" ? "lived" : "visited";
     }
   }

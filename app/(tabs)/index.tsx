@@ -44,7 +44,7 @@ export default function MapScreen() {
   const [regionSaveError, setRegionSaveError] = useState<string | null>(null);
   const [activeTimelineYear, setActiveTimelineYear] = useState<number | null>(null);
 
-  const visitYears = useMemo(() => getVisitYears(visitDates), [visitDates]);
+  const visitYears = useMemo(() => getVisitYears(visitDates, statuses), [statuses, visitDates]);
   const effectiveTimelineYear =
     activeTimelineYear !== null && visitYears.includes(activeTimelineYear) ? activeTimelineYear : null;
   const displayedStatuses = useMemo(

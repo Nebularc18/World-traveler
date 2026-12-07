@@ -77,12 +77,13 @@ export function CountryInfoSheet({
   const [pendingStatus, setPendingStatus] = useState<CountryStatus | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
   const savedNote = notes[country.code] ?? "";
-  const [noteDraft, setNoteDraft] = useState(savedNote);
+  const [noteDraft, setNoteDraft] = useState<string | null>(null);
   const [savingNote, setSavingNote] = useState(false);
   const [noteError, setNoteError] = useState<string | null>(null);
   const flag = getCountryFlag(country.code);
   const isHome = homeCountry === country.code;
-  const noteChanged = noteDraft.trim() !== savedNote;
+  const displayedNote = noteDraft ?? savedNote;
+  const noteChanged = noteDraft !== null && noteDraft.trim() !== savedNote;
 
   const divisionLabel = useMemo(() => getCountryDivisionLabel(country.code), [country.code]);
   const countryRegions = useMemo(() => getRegionsForCountry(country.code), [country.code]);
@@ -106,12 +107,12 @@ export function CountryInfoSheet({
   const isWriting = pendingStatus !== null;
   const pluralLower = divisionLabel.plural.toLowerCase();
 
-  async function handleSaveNote(nextNote = noteDraft) {
+  async function handleSaveNote(nextNote = displayedNote) {
     setSavingNote(true);
     setNoteError(null);
     try {
       await setCountryNote(country.code, nextNote);
-      setNoteDraft(nextNote.trim().slice(0, MAX_COUNTRY_NOTE_LENGTH));
+      setNoteDraft(null);
     } catch {
       setNoteError("Couldn't save the note. Try again.");
     } finally {
@@ -283,7 +284,7 @@ export function CountryInfoSheet({
               editable={!savingNote && !isWriting}
               maxLength={MAX_COUNTRY_NOTE_LENGTH}
               multiline
-              onChangeText={setNoteDraft}
+              onChangeText={(text) => setNoteDraft(text === savedNote ? null : text)}
               placeholder="Add a personal note or reminder..."
               placeholderTextColor={theme.colors.textMuted}
               style={[
@@ -295,7 +296,7 @@ export function CountryInfoSheet({
                 },
               ]}
               textAlignVertical="top"
-              value={noteDraft}
+              value={displayedNote}
             />
             {noteChanged || savedNote.length > 0 ? (
               <View style={styles.noteActions}>

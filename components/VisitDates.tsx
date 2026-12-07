@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { AppState, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { useCountryStatuses } from "../hooks/useCountryStatuses";
 import { useThemePreference } from "../hooks/useThemePreference";
@@ -22,12 +22,21 @@ export function VisitDates({ code }: { code: string }) {
   const [saving, setSaving] = useState(false);
   const dates = visitDates[code] ?? [];
 
-  const todayIso = useMemo(() => getTodayIso(), []);
+  const [todayIso, setTodayIso] = useState(() => getTodayIso());
   const currentYear = Number.parseInt(todayIso.slice(0, 4), 10);
   const quickYears = useMemo(
     () => Array.from({ length: 12 }, (_, index) => String(currentYear - index)),
     [currentYear],
   );
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") {
+        setTodayIso(getTodayIso());
+      }
+    });
+    return () => subscription.remove();
+  }, []);
 
   async function save(date: string, remove = false) {
     if (!isVisitDate(date)) {
@@ -55,7 +64,11 @@ export function VisitDates({ code }: { code: string }) {
         <Pressable
           accessibilityRole="button"
           disabled={saving || dates.includes(todayIso)}
-          onPress={() => void save(todayIso)}
+          onPress={() => {
+            const latestToday = getTodayIso();
+            setTodayIso(latestToday);
+            void save(latestToday);
+          }}
           style={[
             styles.quickChip,
             {

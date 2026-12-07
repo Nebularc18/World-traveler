@@ -5,13 +5,16 @@ const { loadTypeScript } = require("./loadTypeScript.cjs");
 const { countries } = loadTypeScript(require.resolve("../data/countries.ts"));
 const { WORLD_MAP_GEOJSON } = loadTypeScript(require.resolve("../data/worldMap.ts"));
 const { getCountryFlag, isVisitedStatus } = loadTypeScript(require.resolve("../utils/countryHelpers.ts"));
-const { getGeometryLabelPoint } = loadTypeScript(require.resolve("../utils/countryMapBounds.ts"));
+const { getGeometryLabelPoint, isPointInPolygonRings } = loadTypeScript(
+  require.resolve("../utils/countryMapBounds.ts"),
+);
 const { mergeGeostatsHistory } = loadTypeScript(require.resolve("../utils/geostatsSync.ts"));
 const { applyRegionStatusWithCountry } = loadTypeScript(require.resolve("../utils/regionStatusChange.ts"));
 const { calculateTravelStats, formatAreaKm2 } = loadTypeScript(require.resolve("../utils/stats.ts"));
 const { projectTerritoryCounts } = loadTypeScript(require.resolve("../utils/territoryCounting.ts"));
 const {
   InvalidBackupError,
+  MAX_BACKUP_BYTES,
   parseTravelBackupHistory,
   serializeTravelBackup,
 } = loadTypeScript(require.resolve("../utils/travelBackup.ts"));
@@ -99,7 +102,9 @@ test("visit timeline computes yearly summaries, chronological visits, and map ye
   };
 
   assert.deepEqual(getVisitYears(visitDates), [2018, 2019, 2024, 2025]);
+  assert.deepEqual(getVisitYears(visitDates, statuses), [2018, 2019, 2024]);
   assert.deepEqual(statusesAsOfYear(statuses, visitDates, 2019), { SE: "lived", JP: "visited" });
+  assert.deepEqual(statusesAsOfYear(statuses, visitDates, 2025), { SE: "lived", JP: "visited", FR: "visited" });
 
   const timeline = calculateVisitTimeline(countries, statuses, visitDates);
   assert.equal(timeline.totalDatedVisits, 4);
@@ -135,4 +140,32 @@ test("flags, land area, and label points work across the full country dataset", 
     const point = getGeometryLabelPoint(feature.properties.code, feature.geometry);
     assert.ok(point && Number.isFinite(point[0]) && Number.isFinite(point[1]), `Missing label point for ${feature.properties.code}`);
   }
+
+  // Concave country (Croatia) must place its label inside Croatia, not inside Bosnia and Herzegovina.
+  const croatia = WORLD_MAP_GEOJSON.features.find((feature) => feature.properties.code === "HR");
+  const croatiaPoint = getGeometryLabelPoint("HR", croatia.geometry);
+  const croatiaPolygons =
+    croatia.geometry.type === "Polygon" ? [croatia.geometry.coordinates] : croatia.geometry.coordinates;
+  assert.ok(
+    croatiaPolygons.some((polygon) => isPointInPolygonRings(croatiaPoint[0], croatiaPoint[1], polygon)),
+    `Expected Croatia label point ${croatiaPoint} to sit inside Croatia`,
+  );
+
+  // Geographic area stays invariant to disputed-territory counting preferences and does not double-count.
+  const crimeaDefault = calculateTravelStats(countries, { CRM: "visited" }, {}, {});
+  const crimeaSeparate = calculateTravelStats(countries, { CRM: "visited" }, {}, { CRM: "CRM" });
+  assert.equal(crimeaDefault.totalAreaKm2, crimeaSeparate.totalAreaKm2);
+  assert.equal(crimeaDefault.visitedAreaKm2, 27000);
+  assert.equal(crimeaSeparate.visitedAreaKm2, 27000);
+  const crimeaAndUkraine = calculateTravelStats(countries, { CRM: "visited", UA: "visited" }, {}, { CRM: "CRM" });
+  const ukraineOnly = calculateTravelStats(countries, { UA: "visited" }, {}, {});
+  assert.equal(crimeaAndUkraine.visitedAreaKm2, ukraineOnly.visitedAreaKm2);
+
+  // Large multi-byte notes export fits within MAX_BACKUP_BYTES so backups can always be restored.
+  const maxNotes = Object.fromEntries(
+    countries.slice(0, 120).map((country) => [country.code, "旅".repeat(2000)]),
+  );
+  const exportedLarge = serializeTravelBackup({ statuses: {}, regionStatuses: {}, notes: maxNotes });
+  assert.ok(new TextEncoder().encode(exportedLarge).byteLength <= MAX_BACKUP_BYTES);
+  assert.deepEqual(parseTravelBackupHistory(exportedLarge).notes, maxNotes);
 });

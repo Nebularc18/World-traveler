@@ -11,7 +11,7 @@ const VERSION_1 = 1;
 const VERSION_2 = 2;
 const VERSION_3 = 3;
 const countryCodes = new Set(countries.map(({ code }) => code));
-export const MAX_BACKUP_BYTES = 512 * 1024;
+export const MAX_BACKUP_BYTES = 4 * 1024 * 1024;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);

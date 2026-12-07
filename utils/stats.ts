@@ -6,6 +6,19 @@ import { isVisitedStatus } from "./countryHelpers";
 import { projectTerritoryCounts } from "./territoryCounting";
 import { countCountryRegions } from "./regionStatusChange";
 
+// Disputed sub-territories whose geographic area is already included in their sovereign parent's area.
+const OVERLAPPING_AREA_PARENTS: Readonly<Record<string, string>> = {
+  ABK: "GE",
+  ABY: "SD",
+  CRM: "UA",
+  GOL: "SY",
+  JAK: "IN",
+  NCY: "CY",
+  OSS: "GE",
+  SOL: "SO",
+  TRN: "MD",
+};
+
 export interface ContinentBreakdown {
   continent: (typeof CONTINENT_ORDER)[number];
   totalCountries: number;
@@ -80,14 +93,10 @@ export function calculateTravelStats(
     const continentStats = breakdown[continentIndex[country.continent]];
     continentStats.totalCountries += 1;
 
-    const area = country.area ?? 0;
-    totalAreaKm2 += area;
-
     const status = counted.statuses[country.code];
 
     if (isVisitedStatus(status)) {
       visitedCount += 1;
-      visitedAreaKm2 += area;
       continentStats.visitedCount += 1;
     }
 
@@ -106,6 +115,17 @@ export function calculateTravelStats(
   }
 
   for (const country of countries) {
+    const area = country.area ?? 0;
+    const overlappingParent = OVERLAPPING_AREA_PARENTS[country.code];
+    if (!overlappingParent) {
+      totalAreaKm2 += area;
+      if (isVisitedStatus(statuses[country.code])) {
+        visitedAreaKm2 += area;
+      }
+    } else if (isVisitedStatus(statuses[country.code]) && !isVisitedStatus(statuses[overlappingParent])) {
+      visitedAreaKm2 += area;
+    }
+
     const counts = countCountryRegions(regionStatuses, country.code);
     visitedRegionCount += counts.visited;
     wishlistedRegionCount += counts.wishlisted;
