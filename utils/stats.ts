@@ -2,6 +2,7 @@ import { CONTINENT_ORDER } from "../data/continents";
 import type { CountryRecord } from "../data/countries";
 import { getCountryDivisionLabel, regions } from "../data/regions";
 import type { CountryStatusMap, RegionStatusMap } from "../theme/types";
+import { isVisitedStatus } from "./countryHelpers";
 import { projectTerritoryCounts } from "./territoryCounting";
 import { countCountryRegions } from "./regionStatusChange";
 
@@ -27,8 +28,13 @@ export interface TravelStats {
   totalCountries: number;
   visitedCount: number;
   visitedPercentage: number;
+  livedCount: number;
+  transitedCount: number;
   wishlistedCount: number;
   wishlistedPercentage: number;
+  totalAreaKm2: number;
+  visitedAreaKm2: number;
+  visitedAreaPercentage: number;
   totalContinents: number;
   visitedContinentCount: number;
   visitedContinentPercentage: number;
@@ -60,7 +66,11 @@ export function calculateTravelStats(
   ) as Record<(typeof CONTINENT_ORDER)[number], number>;
 
   let visitedCount = 0;
+  let livedCount = 0;
+  let transitedCount = 0;
   let wishlistedCount = 0;
+  let totalAreaKm2 = 0;
+  let visitedAreaKm2 = 0;
   let visitedRegionCount = 0;
   let wishlistedRegionCount = 0;
   const countriesWithVisitedRegions: CountryRegionProgress[] = [];
@@ -70,11 +80,23 @@ export function calculateTravelStats(
     const continentStats = breakdown[continentIndex[country.continent]];
     continentStats.totalCountries += 1;
 
+    const area = country.area ?? 0;
+    totalAreaKm2 += area;
+
     const status = counted.statuses[country.code];
 
-    if (status === "visited") {
+    if (isVisitedStatus(status)) {
       visitedCount += 1;
+      visitedAreaKm2 += area;
       continentStats.visitedCount += 1;
+    }
+
+    if (status === "lived") {
+      livedCount += 1;
+    }
+
+    if (status === "transited") {
+      transitedCount += 1;
     }
 
     if (status === "wishlisted") {
@@ -120,8 +142,13 @@ export function calculateTravelStats(
     totalCountries,
     visitedCount,
     visitedPercentage: percentage(visitedCount, totalCountries),
+    livedCount,
+    transitedCount,
     wishlistedCount,
     wishlistedPercentage: percentage(wishlistedCount, totalCountries),
+    totalAreaKm2,
+    visitedAreaKm2,
+    visitedAreaPercentage: percentage(visitedAreaKm2, totalAreaKm2),
     totalContinents,
     visitedContinentCount,
     visitedContinentPercentage: percentage(visitedContinentCount, totalContinents),
@@ -145,4 +172,14 @@ export function percentage(value: number, total: number): number {
 
 export function formatPercentage(value: number): string {
   return `${value.toFixed(1).replace(/\.0$/, "")}%`;
+}
+
+export function formatAreaKm2(areaKm2: number): string {
+  if (areaKm2 >= 1_000_000) {
+    return `${(areaKm2 / 1_000_000).toFixed(1).replace(/\.0$/, "")}M km²`;
+  }
+  if (areaKm2 >= 10_000) {
+    return `${Math.round(areaKm2 / 1_000)}k km²`;
+  }
+  return `${Math.round(areaKm2).toLocaleString()} km²`;
 }

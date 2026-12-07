@@ -51,3 +51,12 @@ export function getCountryMapBounds(code: string, geometry: Geometry): LngLatBou
   }
   return bounds;
 }
+
+export function getGeometryLabelPoint(code: string, geometry: Geometry): [number, number] | null {
+  const bounds = getCountryMapBounds(code, geometry);
+  if (!bounds) {
+    return null;
+  }
+  const [west, south, east, north] = bounds;
+  return [(west + east) / 2, (south + north) / 2];
+}

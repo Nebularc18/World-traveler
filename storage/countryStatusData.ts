@@ -1,6 +1,10 @@
+import { isStoredCountryStatus } from "../utils/countryHelpers";
 import { parseVisitDates, type VisitDates } from "../utils/visitDates";
 import { regionsByCode } from "../data/regions";
 import type { CountryStatusMap, RegionStatusMap } from "../theme/types";
+
+export type CountryNotes = Partial<Record<string, string>>;
+export const MAX_COUNTRY_NOTE_LENGTH = 2000;
 
 export const COUNTRY_STATUSES_KEY = "world-traveler/country-statuses";
 const REVISIONS_KEY = "$revisions";
@@ -13,6 +17,7 @@ export interface TravelHistory {
   regionStatuses: RegionStatusMap;
   visitDates?: VisitDates;
   ignoredVisitDates?: VisitDates;
+  notes?: CountryNotes;
   homeCountry?: string | null;
   territoryParents?: Record<string, string>;
 }
@@ -45,6 +50,18 @@ export class CorruptCountryStatusesError extends Error {
   }
 }
 
+export function parseCountryNotes(value: unknown): CountryNotes {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([code, note]) => /^[A-Z0-9]{2,5}$/.test(code) && typeof note === "string")
+      .map(([code, note]) => [code, (note as string).trim().slice(0, MAX_COUNTRY_NOTE_LENGTH)])
+      .filter(([, note]) => note.length > 0),
+  );
+}
+
 export function parseStoredCountryStatuses(value: string | null): CountryStatusSnapshot | null {
   if (value === null) {
     return EMPTY_COUNTRY_STATUS_SNAPSHOT;
@@ -62,7 +79,7 @@ export function parseStoredCountryStatuses(value: string | null): CountryStatusS
   const record = parsed as Record<string, unknown>;
   const statuses = Object.fromEntries(
     Object.entries(record).filter(
-      ([key, status]) => !key.startsWith("$") && (status === "visited" || status === "wishlisted"),
+      ([key, status]) => !key.startsWith("$") && isStoredCountryStatus(status),
     ),
   ) as CountryStatusMap;
   const rawRevisions = record[REVISIONS_KEY];
@@ -77,6 +94,7 @@ export function parseStoredCountryStatuses(value: string | null): CountryStatusS
     : {};
   const visitDates = parseVisitDates(record.$visitDates);
   const ignoredVisitDates = parseVisitDates(record.$ignoredVisitDates);
+  const notes = parseCountryNotes(record.$notes);
   const homeCountry = record.$homeCountry;
   const territoryParents = record.$territoryParents;
   return {
@@ -85,6 +103,7 @@ export function parseStoredCountryStatuses(value: string | null): CountryStatusS
     revisions,
     ...(Object.keys(visitDates).length > 0 && { visitDates }),
     ...(Object.keys(ignoredVisitDates).length > 0 && { ignoredVisitDates }),
+    ...(Object.keys(notes).length > 0 && { notes }),
     ...(typeof homeCountry === "string" && /^[A-Z]{2}$/.test(homeCountry) && { homeCountry }),
     ...(territoryParents !== null && typeof territoryParents === "object" && !Array.isArray(territoryParents) && {
       territoryParents: Object.fromEntries(
@@ -135,6 +154,15 @@ function getChangedVisitCodes(previous: VisitDates = {}, next: VisitDates = {}):
   });
 }
 
+function getChangedNoteCodes(previous: CountryNotes = {}, next: CountryNotes = {}): string[] {
+  if (previous === next) {
+    return [];
+  }
+  return [...new Set([...Object.keys(previous), ...Object.keys(next)])].filter(
+    (code) => previous[code] !== next[code],
+  );
+}
+
 export function updateCountryStatusSnapshot(
   current: CountryStatusSnapshot,
   update: UpdateCountryStatuses,
@@ -147,12 +175,14 @@ export function updateCountryStatusSnapshot(
   const travelSettings = isCombinedUpdateResult(result) ? result : current;
   const visitDates = travelSettings.visitDates ?? current.visitDates;
   const ignoredVisitDates = travelSettings.ignoredVisitDates ?? current.ignoredVisitDates;
+  const notes = travelSettings.notes ?? current.notes;
   const homeCountry = travelSettings.homeCountry === undefined ? current.homeCountry : travelSettings.homeCountry;
   const territoryParents = travelSettings.territoryParents ?? current.territoryParents;
   const codes = new Set([
     ...refreshCodes,
     ...getChangedVisitCodes(current.visitDates, visitDates),
     ...getChangedVisitCodes(current.ignoredVisitDates, ignoredVisitDates),
+    ...getChangedNoteCodes(current.notes, notes),
   ]);
   for (const code of [...Object.keys(current.statuses), ...Object.keys(statuses)]) {
     if (statuses[code] !== current.statuses[code]) {
@@ -169,7 +199,7 @@ export function updateCountryStatusSnapshot(
   );
 
   if (codes.size === 0 && !regionsChanged && visitDates === current.visitDates &&
-    ignoredVisitDates === current.ignoredVisitDates &&
+    ignoredVisitDates === current.ignoredVisitDates && notes === current.notes &&
     homeCountry === current.homeCountry && territoryParents === current.territoryParents) {
     return current;
   }
@@ -183,8 +213,9 @@ export function updateCountryStatusSnapshot(
     statuses,
     regionStatuses,
     revisions,
-    ...(visitDates && { visitDates }),
-    ...(ignoredVisitDates && { ignoredVisitDates }),
+    ...(visitDates && Object.keys(visitDates).length > 0 && { visitDates }),
+    ...(ignoredVisitDates && Object.keys(ignoredVisitDates).length > 0 && { ignoredVisitDates }),
+    ...(notes && Object.keys(notes).length > 0 && { notes }),
     ...(homeCountry && { homeCountry }),
     ...(territoryParents && { territoryParents }),
   };
@@ -196,6 +227,7 @@ export function serializeCountryStatusSnapshot({
   revisions,
   visitDates,
   ignoredVisitDates,
+  notes,
   homeCountry,
   territoryParents,
 }: CountryStatusSnapshot): string {
@@ -213,6 +245,9 @@ export function serializeCountryStatusSnapshot({
   if (ignoredVisitDates && Object.keys(ignoredVisitDates).length > 0) {
     payload.$ignoredVisitDates = ignoredVisitDates;
   }
+  if (notes && Object.keys(notes).length > 0) {
+    payload.$notes = notes;
+  }
   if (homeCountry) {
     payload.$homeCountry = homeCountry;
   }
@@ -227,6 +262,7 @@ export function travelHistoryFromSnapshot({
   regionStatuses,
   visitDates,
   ignoredVisitDates,
+  notes,
   homeCountry,
   territoryParents,
 }: CountryStatusSnapshot): TravelHistory {
@@ -235,6 +271,7 @@ export function travelHistoryFromSnapshot({
     regionStatuses,
     ...(visitDates && { visitDates }),
     ...(ignoredVisitDates && { ignoredVisitDates }),
+    ...(notes && Object.keys(notes).length > 0 && { notes }),
     ...(homeCountry && { homeCountry }),
     ...(territoryParents && { territoryParents }),
   };

@@ -21,6 +21,20 @@ const atlasNamesByCode = new Map([
   ["SOL", "Somaliland"],
   ["XK", "Kosovo"],
 ]);
+const territoryAreaKm2 = {
+  ABK: 8665,
+  ABY: 10546,
+  CRM: 27000,
+  GOL: 1800,
+  JAK: 222236,
+  NCY: 3355,
+  OSS: 3900,
+  SJ: 61399,
+  SOL: 176120,
+  TRN: 4163,
+  VA: 0.49,
+  XK: 10887,
+};
 
 function isTrackedCountry(country) {
   return (
@@ -69,11 +83,15 @@ function addFeature(code, topologyFeature) {
   }
   const country = countryByCode.get(code);
   const dispute = disputes[code];
+  const rawArea = typeof country?.area === "number" && country.area > 0 ? country.area : territoryAreaKm2[code];
   groupedCountries.set(code, {
     code,
     code3: country?.cca3 ?? code,
     name: dispute?.name ?? country.name.common,
     continent: dispute?.continent ?? resolveContinent(country.region, country.subregion, code),
+    ...(typeof rawArea === "number" && rawArea > 0
+      ? { area: rawArea < 10 ? Number(rawArea.toFixed(2)) : Math.round(rawArea) }
+      : {}),
     features: [topologyFeature],
   });
 }
@@ -244,11 +262,12 @@ function buildCountryGeometry(featureInput) {
       };
 }
 
-const allGeneratedCountries = atlasBackedCountries.map(({ code, code3, name, continent }) => ({
+const allGeneratedCountries = atlasBackedCountries.map(({ code, code3, name, continent, area }) => ({
   code,
   code3,
   name,
   continent,
+  ...(typeof area === "number" ? { area } : {}),
   ...((territoryCodes.has(code) || (Object.hasOwn(disputes, code) && !nonMemberObserverStateCodes.has(code))) && {
     territory: true,
   }),
@@ -315,6 +334,7 @@ export interface CountryRecord {
   code3: string;
   name: string;
   continent: ContinentKey;
+  area?: number;
   territory?: boolean;
 }
 

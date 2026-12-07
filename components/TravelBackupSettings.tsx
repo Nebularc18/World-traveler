@@ -5,6 +5,7 @@ import { useCountryStatuses } from "../hooks/useCountryStatuses";
 import { useThemePreference } from "../hooks/useThemePreference";
 import type { TravelHistory } from "../storage/countryStatusData";
 import { exportBackupFile, pickBackupFile } from "../utils/backupFiles";
+import { isVisitedStatus } from "../utils/countryHelpers";
 import { InvalidBackupError, parseTravelBackupHistory, serializeTravelBackup } from "../utils/travelBackup";
 
 export function TravelBackupSettings() {
@@ -15,7 +16,9 @@ export function TravelBackupSettings() {
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
   const canRestore = loadState === "ready" || loadState === "corrupt";
   const backupStatuses = backup ? Object.values(backup.statuses) : [];
-  const visited = backupStatuses.filter((status) => status === "visited").length;
+  const visited = backupStatuses.filter((status) => isVisitedStatus(status)).length;
+  const wishlisted = backupStatuses.filter((status) => status === "wishlisted").length;
+  const transited = backupStatuses.filter((status) => status === "transited").length;
   const backupRegions = backup ? Object.values(backup.regionStatuses) : [];
   const visitedRegions = backupRegions.filter((status) => status === "visited").length;
 
@@ -56,7 +59,8 @@ export function TravelBackupSettings() {
       {backup ? (
         <>
           <Text style={{ color: colors.text }}>
-            {visited} visited · {backupStatuses.length - visited} on the wishlist
+            {visited} visited · {wishlisted} on the wishlist
+            {transited > 0 ? ` · ${transited} transited` : ""}
             {backupRegions.length > 0 ? ` · ${visitedRegions} regions visited` : ""}
           </Text>
           <Text style={{ color: colors.textMuted }}>

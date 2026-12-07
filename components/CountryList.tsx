@@ -4,6 +4,7 @@ import {
   FlatList,
   Keyboard,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,17 +16,33 @@ import type { ContinentKey } from "../data/continents";
 import { getCountryDivisionLabel } from "../data/regions";
 import { useThemePreference } from "../hooks/useThemePreference";
 import type { CountryStatus, CountryStatusMap, RegionStatusMap } from "../theme/types";
-import { getCountryStatusColor, getCountryStatusLabel } from "../utils/countryHelpers";
+import {
+  getCountryFlag,
+  getCountryStatusColor,
+  getCountryStatusLabel,
+  isVisitedStatus,
+} from "../utils/countryHelpers";
 import { findMatchingRegionName, normalizeCountrySearch, rankCountrySearch } from "../utils/countrySearch";
 import { countCountryRegions } from "../utils/regionStatusChange";
+import type { VisitDates } from "../utils/visitDates";
+import { getLatestVisitDate } from "../utils/visitTimeline";
 
 export type CountryListFilter = "all" | CountryStatus;
+export type CountryListSort = "name" | "recent" | "regions";
 
 const filters: { label: string; value: CountryListFilter }[] = [
   { label: "All", value: "all" },
   { label: "Visited", value: "visited" },
+  { label: "Lived", value: "lived" },
+  { label: "Transited", value: "transited" },
   { label: "Wishlist", value: "wishlisted" },
   { label: "Unmarked", value: "unmarked" },
+];
+
+const sortOptions: { label: string; value: CountryListSort }[] = [
+  { label: "A–Z", value: "name" },
+  { label: "Recent", value: "recent" },
+  { label: "Regions", value: "regions" },
 ];
 
 interface CountryListProps {
@@ -36,6 +53,7 @@ interface CountryListProps {
   onCountryPress: (code: string) => void;
   statuses: CountryStatusMap;
   regionStatuses?: RegionStatusMap;
+  visitDates?: VisitDates;
 }
 
 export function CountryList({
@@ -46,16 +64,21 @@ export function CountryList({
   onCountryPress,
   statuses,
   regionStatuses = {},
+  visitDates = {},
 }: CountryListProps) {
   const { theme } = useThemePreference();
   const { colors } = theme;
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState(initialFilter);
+  const [sortBy, setSortBy] = useState<CountryListSort>("name");
   const search = normalizeCountrySearch(query);
   const results = useMemo(() => {
     const matches = catalog.flatMap((country) => {
       const status = statuses[country.code] ?? "unmarked";
-      if ((continent && country.continent !== continent) || (filter !== "all" && filter !== status)) {
+      const filterMatches =
+        filter === "all" ||
+        (filter === "visited" ? isVisitedStatus(status) : filter === status);
+      if ((continent && country.continent !== continent) || !filterMatches) {
         return [];
       }
       const rank = rankCountrySearch(country, search);
@@ -63,10 +86,28 @@ export function CountryList({
         return [];
       }
       const matchedRegion = rank === 2 ? findMatchingRegionName(country.code, search) : null;
-      return [{ country, rank, matchedRegion }];
+      const latestVisit = getLatestVisitDate(visitDates, country.code);
+      const visitedRegions = countCountryRegions(regionStatuses, country.code).visited;
+      return [{ country, rank, matchedRegion, latestVisit, visitedRegions }];
     });
-    return matches.sort((left, right) => left.rank - right.rank);
-  }, [catalog, continent, filter, search, statuses]);
+    return matches.sort((left, right) => {
+      if (left.rank !== right.rank) {
+        return left.rank - right.rank;
+      }
+      if (sortBy === "recent") {
+        const leftDate = left.latestVisit ?? "";
+        const rightDate = right.latestVisit ?? "";
+        if (leftDate !== rightDate) {
+          return rightDate.localeCompare(leftDate);
+        }
+      } else if (sortBy === "regions") {
+        if (left.visitedRegions !== right.visitedRegions) {
+          return right.visitedRegions - left.visitedRegions;
+        }
+      }
+      return left.country.name.localeCompare(right.country.name);
+    });
+  }, [catalog, continent, filter, regionStatuses, search, sortBy, statuses, visitDates]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -111,7 +152,12 @@ export function CountryList({
         ) : null}
       </View>
 
-      <View style={styles.filters}>
+      <ScrollView
+        contentContainerStyle={styles.filters}
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.filtersScroll}
+      >
         {filters.map(({ label, value }) => {
           const selected = filter === value;
           return (
@@ -128,7 +174,33 @@ export function CountryList({
                 },
               ]}
             >
-              <Text style={{ color: colors.text }}>{label}</Text>
+              <Text style={{ color: colors.text, fontWeight: selected ? "700" : "500" }}>{label}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      <View style={styles.sortRow}>
+        <Text style={[styles.sortLabel, { color: colors.textMuted }]}>Sort:</Text>
+        {sortOptions.map(({ label, value }) => {
+          const selected = sortBy === value;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              key={value}
+              onPress={() => setSortBy(value)}
+              style={[
+                styles.sortChip,
+                {
+                  backgroundColor: selected ? colors.primarySoft : colors.surface,
+                  borderColor: selected ? colors.primary : colors.border,
+                },
+              ]}
+            >
+              <Text style={{ color: selected ? colors.primary : colors.textMuted, fontSize: 13, fontWeight: "600" }}>
+                {label}
+              </Text>
             </Pressable>
           );
         })}
@@ -144,12 +216,16 @@ export function CountryList({
             {search ? "No countries or regions match your search." : "No countries in this view yet."}
           </Text>
         }
-        renderItem={({ item: { country, matchedRegion } }) => {
+        renderItem={({ item: { country, matchedRegion, latestVisit } }) => {
           const status = statuses[country.code] ?? "unmarked";
           const label = getCountryStatusLabel(status);
+          const flag = getCountryFlag(country.code);
           const regionCounts = countCountryRegions(regionStatuses, country.code);
           const divisionLabel = getCountryDivisionLabel(country.code);
           const subtitleParts = [country.continent as string];
+          if (latestVisit) {
+            subtitleParts.push(latestVisit.slice(0, 4));
+          }
           if (regionCounts.visited > 0) {
             subtitleParts.push(
               `${regionCounts.visited}/${regionCounts.total} ${divisionLabel.plural.toLowerCase()}`,
@@ -169,7 +245,9 @@ export function CountryList({
               style={[styles.country, { backgroundColor: colors.surface, borderColor: colors.border }]}
             >
               <View style={styles.countryName}>
-                <Text style={[styles.name, { color: colors.text }]}>{country.name}</Text>
+                <Text style={[styles.name, { color: colors.text }]}>
+                  {flag ? `${flag} ` : ""}{country.name}
+                </Text>
                 <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 13 }}>
                   {subtitleParts.join(" · ")}
                 </Text>
@@ -218,14 +296,25 @@ const styles = StyleSheet.create({
   },
   input: { flex: 1, fontSize: 16, minHeight: 48, paddingVertical: 8 },
   clearButton: { alignItems: "center", justifyContent: "center", minHeight: 44, width: 44 },
-  filters: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  filtersScroll: { flexGrow: 0, flexShrink: 0 },
+  filters: { alignItems: "center", flexDirection: "row", gap: 8, paddingVertical: 2 },
   filter: {
     alignItems: "center",
-    borderRadius: 22,
+    borderRadius: 20,
     borderWidth: 1,
     justifyContent: "center",
-    minHeight: 44,
+    minHeight: 38,
     paddingHorizontal: 12,
+  },
+  sortRow: { alignItems: "center", flexDirection: "row", gap: 6 },
+  sortLabel: { fontSize: 13, fontWeight: "600", marginRight: 2 },
+  sortChip: {
+    alignItems: "center",
+    borderRadius: 14,
+    borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 32,
+    paddingHorizontal: 10,
   },
   results: { gap: 8, paddingBottom: 16 },
   empty: { paddingVertical: 20, textAlign: "center" },

@@ -2,14 +2,27 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { useThemePreference } from "../hooks/useThemePreference";
 
-const legendItems = [
-  { label: "Visited", colorKey: "mapVisited" as const },
-  { label: "Wishlisted", colorKey: "mapWishlisted" as const },
-  { label: "Unmarked", colorKey: "mapUnmarked" as const },
-];
+interface MapLegendProps {
+  showHome?: boolean;
+  showLived?: boolean;
+  showTransited?: boolean;
+}
 
-export function MapLegend() {
+export function MapLegend({
+  showHome = false,
+  showLived = false,
+  showTransited = false,
+}: MapLegendProps) {
   const { theme } = useThemePreference();
+
+  const legendItems = [
+    ...(showHome ? [{ label: "Home", colorKey: "mapHome" as const }] : []),
+    ...(showLived ? [{ label: "Lived", colorKey: "mapLived" as const }] : []),
+    { label: "Visited", colorKey: "mapVisited" as const },
+    ...(showTransited ? [{ label: "Transited", colorKey: "mapTransited" as const }] : []),
+    { label: "Wishlisted", colorKey: "mapWishlisted" as const },
+    { label: "Unmarked", colorKey: "mapUnmarked" as const },
+  ];
 
   return (
     <View

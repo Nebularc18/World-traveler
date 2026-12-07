@@ -1,6 +1,14 @@
 import { countriesByCode, type CountryRecord } from "../data/countries";
 import territoryOptions from "../data/territoryOptions.json";
-import type { CountryStatusMap } from "../theme/types";
+import type { CountryStatus, CountryStatusMap } from "../theme/types";
+
+const STATUS_PRIORITY: Record<CountryStatus, number> = {
+  unmarked: 0,
+  wishlisted: 1,
+  transited: 2,
+  visited: 3,
+  lived: 4,
+};
 
 interface TerritoryOption {
   choices: string[];
@@ -37,11 +45,12 @@ export function projectTerritoryCounts(
       return true;
     }
     const status = statuses[code];
-    if (status === "visited" || status === "wishlisted") {
+    if (status) {
       (contributors[parent] ??= []).push(code);
-    }
-    if (status === "visited" || (status === "wishlisted" && nextStatuses[parent] !== "visited")) {
-      nextStatuses[parent] = status;
+      const currentParentStatus = nextStatuses[parent] ?? "unmarked";
+      if (STATUS_PRIORITY[status] > STATUS_PRIORITY[currentParentStatus]) {
+        nextStatuses[parent] = status;
+      }
     }
     delete nextStatuses[code];
     return false;
