@@ -3,26 +3,38 @@ import type { ReactNode } from "react";
 
 import {
   CorruptCountryStatusesError,
-  getStoredCountryStatuses,
+  getStoredTravelHistory,
   subscribeToStoredCountryStatuses,
   updateStoredCountryStatuses,
+  type TravelHistory,
 } from "../storage/countryStatusStorage";
-import type { CountryStatus, CountryStatusMap } from "../theme/types";
+import type { CountryStatus, CountryStatusMap, RegionStatus, RegionStatusMap } from "../theme/types";
 import { applyCountryStatus, revertCountryStatus, type CountryStatusChange } from "../utils/countryStatusChange";
 import { mergeGeostatsVisitedCountries } from "../utils/geostatsSync";
+import {
+  applyRegionStatusWithCountry,
+  clearCountryRegionStatuses,
+  extractCountryRegionStatuses,
+  restoreCountryRegionStatuses,
+  setAllCountryRegionStatuses,
+} from "../utils/regionStatusChange";
 
 type LoadState = "loading" | "ready" | "error" | "corrupt";
 export type SavedCountryStatusChange = CountryStatusChange & { id: number };
 
 interface CountryStatusesContextValue {
   statuses: CountryStatusMap;
+  regionStatuses: RegionStatusMap;
   loadState: LoadState;
   retryLoad: () => void;
   discardCorruptHistory: () => void;
-  readHistory: () => Promise<CountryStatusMap>;
-  restoreHistory: (backup: CountryStatusMap) => Promise<void>;
+  readHistory: () => Promise<TravelHistory>;
+  restoreHistory: (backup: TravelHistory) => Promise<void>;
   mergeVisitedCountries: (codes: readonly string[]) => Promise<string[]>;
   setCountryStatus: (code: string, status: CountryStatus) => Promise<void>;
+  setRegionStatus: (regionCode: string, status: RegionStatus) => Promise<void>;
+  toggleRegionVisited: (regionCode: string) => Promise<void>;
+  setAllCountryRegionsStatus: (countryCode: string, status: RegionStatus) => Promise<void>;
   recentChange: SavedCountryStatusChange | null;
   undoCountryStatus: (change: SavedCountryStatusChange) => Promise<boolean>;
   dismissCountryStatusNotice: (id: number) => void;
@@ -32,6 +44,7 @@ const CountryStatusesContext = createContext<CountryStatusesContextValue | null>
 
 export function CountryStatusesProvider({ children }: { children: ReactNode }) {
   const [statuses, setStatuses] = useState<CountryStatusMap>({});
+  const [regionStatuses, setRegionStatuses] = useState<RegionStatusMap>({});
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [recentChange, setRecentChange] = useState<SavedCountryStatusChange | null>(null);
   const changeId = useRef(0);
@@ -47,7 +60,9 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
     ({ background = false, discardCorrupt = false } = {}) =>
       queueStorage(async () => {
         try {
-          setStatuses(await getStoredCountryStatuses({ discardCorrupt }));
+          const history = await getStoredTravelHistory({ discardCorrupt });
+          setStatuses(history.statuses);
+          setRegionStatuses(history.regionStatuses);
           setLoadState("ready");
         } catch (error) {
           if (error instanceof CorruptCountryStatusesError) {
@@ -82,16 +97,20 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
     }
   }, [loadState, loadStatuses]);
 
-  const readHistory = useCallback(() => queueStorage(getStoredCountryStatuses), [queueStorage]);
+  const readHistory = useCallback(() => queueStorage(() => getStoredTravelHistory()), [queueStorage]);
 
   const restoreHistory = useCallback(
-    (backup: CountryStatusMap) =>
+    (backup: TravelHistory) =>
       queueStorage(async () => {
         const next = await updateStoredCountryStatuses(
-          (current) => ({ ...current, ...backup }),
-          { recoverCorrupt: loadState === "corrupt", refreshCodes: Object.keys(backup) },
+          (current, _revisions, currentRegions) => ({
+            statuses: { ...current, ...backup.statuses },
+            regionStatuses: { ...currentRegions, ...backup.regionStatuses },
+          }),
+          { recoverCorrupt: loadState === "corrupt", refreshCodes: Object.keys(backup.statuses) },
         );
         setStatuses(next.statuses);
+        setRegionStatuses(next.regionStatuses);
         setRecentChange(null);
         setLoadState("ready");
       }),
@@ -119,15 +138,77 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
     (code: string, status: CountryStatus) =>
       queueStorage(async () => {
         let previous: CountryStatus = status;
-        const next = await updateStoredCountryStatuses((current) => {
+        let previousRegions: RegionStatusMap | undefined;
+        const next = await updateStoredCountryStatuses((current, _revisions, currentRegions) => {
           previous = current[code] ?? "unmarked";
-          return applyCountryStatus(current, code, status);
+          const nextStatuses = applyCountryStatus(current, code, status);
+          if (status === "unmarked") {
+            const existingCountryRegions = extractCountryRegionStatuses(currentRegions, code);
+            if (Object.keys(existingCountryRegions).length > 0) {
+              previousRegions = existingCountryRegions;
+            }
+            return {
+              statuses: nextStatuses,
+              regionStatuses: clearCountryRegionStatuses(currentRegions, code),
+            };
+          }
+          return nextStatuses;
         });
         setStatuses(next.statuses);
+        setRegionStatuses(next.regionStatuses);
         const revision = next.revisions[code];
         if (previous !== status && revision) {
-          setRecentChange({ code, previous, status, revision, id: ++changeId.current });
+          setRecentChange({
+            code,
+            previous,
+            status,
+            revision,
+            previousRegions,
+            id: ++changeId.current,
+          });
         }
+      }),
+    [queueStorage],
+  );
+
+  const setRegionStatus = useCallback(
+    (regionCode: string, status: RegionStatus) =>
+      queueStorage(async () => {
+        const next = await updateStoredCountryStatuses((current, _revisions, currentRegions) =>
+          applyRegionStatusWithCountry(current, currentRegions, regionCode, status),
+        );
+        setStatuses(next.statuses);
+        setRegionStatuses(next.regionStatuses);
+      }),
+    [queueStorage],
+  );
+
+  const toggleRegionVisited = useCallback(
+    (regionCode: string) =>
+      queueStorage(async () => {
+        const next = await updateStoredCountryStatuses((current, _revisions, currentRegions) => {
+          const nextStatus: RegionStatus = currentRegions[regionCode] === "visited" ? "unmarked" : "visited";
+          return applyRegionStatusWithCountry(current, currentRegions, regionCode, nextStatus);
+        });
+        setStatuses(next.statuses);
+        setRegionStatuses(next.regionStatuses);
+      }),
+    [queueStorage],
+  );
+
+  const setAllCountryRegionsStatus = useCallback(
+    (countryCode: string, status: RegionStatus) =>
+      queueStorage(async () => {
+        const next = await updateStoredCountryStatuses((current, _revisions, currentRegions) => {
+          const nextRegions = setAllCountryRegionStatuses(currentRegions, countryCode, status);
+          const nextStatuses =
+            status === "visited" && current[countryCode] !== "visited"
+              ? applyCountryStatus(current, countryCode, "visited")
+              : current;
+          return { statuses: nextStatuses, regionStatuses: nextRegions };
+        });
+        setStatuses(next.statuses);
+        setRegionStatuses(next.regionStatuses);
       }),
     [queueStorage],
   );
@@ -136,29 +217,62 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
     (change: SavedCountryStatusChange) =>
       queueStorage(async () => {
         let reverted = false;
-        const next = await updateStoredCountryStatuses((current, revisions) => {
+        const next = await updateStoredCountryStatuses((current, revisions, currentRegions) => {
           const updated = revertCountryStatus(current, change, revisions[change.code]);
           reverted = updated !== current;
+          if (reverted && change.previousRegions) {
+            return {
+              statuses: updated,
+              regionStatuses: restoreCountryRegionStatuses(currentRegions, change.code, change.previousRegions),
+            };
+          }
           return updated;
         });
         setStatuses(next.statuses);
+        setRegionStatuses(next.regionStatuses);
         return reverted;
       }),
     [queueStorage],
   );
 
   const dismissCountryStatusNotice = useCallback((id: number) => {
-    setRecentChange((current) => current?.id === id ? null : current);
+    setRecentChange((current) => (current?.id === id ? null : current));
   }, []);
 
   const value = useMemo(
     () => ({
-      statuses, loadState, retryLoad, discardCorruptHistory, readHistory, restoreHistory, mergeVisitedCountries,
-      setCountryStatus, recentChange, undoCountryStatus, dismissCountryStatusNotice,
+      statuses,
+      regionStatuses,
+      loadState,
+      retryLoad,
+      discardCorruptHistory,
+      readHistory,
+      restoreHistory,
+      mergeVisitedCountries,
+      setCountryStatus,
+      setRegionStatus,
+      toggleRegionVisited,
+      setAllCountryRegionsStatus,
+      recentChange,
+      undoCountryStatus,
+      dismissCountryStatusNotice,
     }),
     [
-      statuses, loadState, retryLoad, discardCorruptHistory, readHistory, restoreHistory, mergeVisitedCountries,
-      setCountryStatus, recentChange, undoCountryStatus, dismissCountryStatusNotice,
+      statuses,
+      regionStatuses,
+      loadState,
+      retryLoad,
+      discardCorruptHistory,
+      readHistory,
+      restoreHistory,
+      mergeVisitedCountries,
+      setCountryStatus,
+      setRegionStatus,
+      toggleRegionVisited,
+      setAllCountryRegionsStatus,
+      recentChange,
+      undoCountryStatus,
+      dismissCountryStatusNotice,
     ],
   );
 

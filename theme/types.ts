@@ -2,10 +2,13 @@ import type { ColorSchemeName } from "react-native";
 
 export type CountryStatus = "unmarked" | "wishlisted" | "visited";
 export type StoredCountryStatus = Exclude<CountryStatus, "unmarked">;
+export type RegionStatus = CountryStatus;
+export type StoredRegionStatus = StoredCountryStatus;
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedThemeName = Exclude<ThemePreference, "system">;
 
 export type CountryStatusMap = Partial<Record<string, StoredCountryStatus>>;
+export type RegionStatusMap = Partial<Record<string, StoredRegionStatus>>;
 
 export interface ThemeColors {
   background: string;

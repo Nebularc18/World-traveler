@@ -9,23 +9,30 @@ import {
   serializeCountryStatusSnapshot,
   updateCountryStatusSnapshot,
   type CountryStatusUpdateOptions,
+  type TravelHistory,
   type UpdateCountryStatuses,
 } from "./countryStatusData";
 
-export { CorruptCountryStatusesError } from "./countryStatusData";
+export { CorruptCountryStatusesError, type TravelHistory } from "./countryStatusData";
 
-export async function getStoredCountryStatuses(
+export async function getStoredTravelHistory(
   { discardCorrupt = false } = {},
-): Promise<CountryStatusMap> {
+): Promise<TravelHistory> {
   const snapshot = parseStoredCountryStatuses(await AsyncStorage.getItem(COUNTRY_STATUSES_KEY));
   if (snapshot !== null) {
-    return snapshot.statuses;
+    return { statuses: snapshot.statuses, regionStatuses: snapshot.regionStatuses };
   }
   if (!discardCorrupt) {
     throw new CorruptCountryStatusesError();
   }
   await AsyncStorage.removeItem(COUNTRY_STATUSES_KEY);
-  return {};
+  return { statuses: {}, regionStatuses: {} };
+}
+
+export async function getStoredCountryStatuses(
+  options = {},
+): Promise<CountryStatusMap> {
+  return (await getStoredTravelHistory(options)).statuses;
 }
 
 export async function updateStoredCountryStatuses(

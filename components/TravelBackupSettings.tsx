@@ -3,19 +3,21 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useCountryStatuses } from "../hooks/useCountryStatuses";
 import { useThemePreference } from "../hooks/useThemePreference";
-import type { CountryStatusMap } from "../theme/types";
+import type { TravelHistory } from "../storage/countryStatusData";
 import { exportBackupFile, pickBackupFile } from "../utils/backupFiles";
-import { InvalidBackupError, parseTravelBackup, serializeTravelBackup } from "../utils/travelBackup";
+import { InvalidBackupError, parseTravelBackupHistory, serializeTravelBackup } from "../utils/travelBackup";
 
 export function TravelBackupSettings() {
   const { theme: { colors } } = useThemePreference();
   const { loadState, readHistory, restoreHistory } = useCountryStatuses();
-  const [backup, setBackup] = useState<CountryStatusMap | null>(null);
+  const [backup, setBackup] = useState<TravelHistory | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
   const canRestore = loadState === "ready" || loadState === "corrupt";
-  const backupStatuses = backup ? Object.values(backup) : [];
+  const backupStatuses = backup ? Object.values(backup.statuses) : [];
   const visited = backupStatuses.filter((status) => status === "visited").length;
+  const backupRegions = backup ? Object.values(backup.regionStatuses) : [];
+  const visitedRegions = backupRegions.filter((status) => status === "visited").length;
 
   async function run(action: () => Promise<void>, errorMessage: string) {
     setBusy(true);
@@ -48,11 +50,14 @@ export function TravelBackupSettings() {
   return (
     <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Travel history</Text>
-      <Text style={{ color: colors.textMuted }}>Save a backup of your country statuses or restore one on this device.</Text>
+      <Text style={{ color: colors.textMuted }}>
+        Save a backup of your countries and regions or restore one on this device.
+      </Text>
       {backup ? (
         <>
           <Text style={{ color: colors.text }}>
             {visited} visited · {backupStatuses.length - visited} on the wishlist
+            {backupRegions.length > 0 ? ` · ${visitedRegions} regions visited` : ""}
           </Text>
           <Text style={{ color: colors.textMuted }}>
             {loadState === "corrupt"
@@ -84,7 +89,7 @@ export function TravelBackupSettings() {
             void run(async () => {
               const content = await pickBackupFile();
               if (content !== null) {
-                setBackup(parseTravelBackup(content));
+                setBackup(parseTravelBackupHistory(content));
               }
             }, "Couldn’t open the backup. Try choosing the file again.");
           }, busy || !canRestore)}

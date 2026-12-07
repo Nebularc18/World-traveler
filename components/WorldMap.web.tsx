@@ -3,16 +3,20 @@ import { forwardRef, memo, useImperativeHandle } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useThemePreference } from "../hooks/useThemePreference";
-import type { CountryStatusMap } from "../theme/types";
+import type { CountryStatusMap, RegionStatusMap } from "../theme/types";
 
 interface WorldMapProps {
   selectedCode: string | null;
   statuses: CountryStatusMap;
+  regionStatuses?: RegionStatusMap;
+  activeRegionCountryCode?: string | null;
   onCountryPress: (code: string) => void;
+  onRegionPress?: (regionCode: string) => void;
   focusTarget?: { code: string } | null;
   onReset?: () => void;
   immersive?: boolean;
   showResetButton?: boolean;
+  showZoomControls?: boolean;
 }
 
 export interface WorldMapHandle {

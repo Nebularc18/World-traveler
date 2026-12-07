@@ -22,7 +22,7 @@ function setup(t, asset, fileSize) {
 const uri = "content://provider/backup.json";
 
 test("native picker rejects an oversized backup before reading and skips the cache copy", async (t) => {
-  const { pickBackupFile, getDocumentAsync, text } = setup(t, { uri, size: 65537 });
+  const { pickBackupFile, getDocumentAsync, text } = setup(t, { uri, size: 512 * 1024 + 1 });
   await assert.rejects(pickBackupFile(), /too large/);
   assert.deepEqual(getDocumentAsync.mock.calls[0].arguments[0], {
     type: "application/json",

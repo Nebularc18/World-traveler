@@ -1,12 +1,25 @@
 import { CONTINENT_ORDER } from "../data/continents";
 import type { CountryRecord } from "../data/countries";
-import type { CountryStatusMap } from "../theme/types";
+import { getCountryDivisionLabel, regions } from "../data/regions";
+import type { CountryStatusMap, RegionStatusMap } from "../theme/types";
+import { countCountryRegions } from "./regionStatusChange";
 
 export interface ContinentBreakdown {
   continent: (typeof CONTINENT_ORDER)[number];
   totalCountries: number;
   visitedCount: number;
   wishlistedCount: number;
+  visitedPercentage: number;
+}
+
+export interface CountryRegionProgress {
+  code: string;
+  name: string;
+  divisionPlural: string;
+  visitedCount: number;
+  wishlistedCount: number;
+  totalRegions: number;
+  visitedPercentage: number;
 }
 
 export interface TravelStats {
@@ -20,15 +33,24 @@ export interface TravelStats {
   visitedContinentPercentage: number;
   wishlistedContinentCount: number;
   wishlistedContinentPercentage: number;
+  totalRegions: number;
+  visitedRegionCount: number;
+  wishlistedRegionCount: number;
+  countriesWithVisitedRegions: CountryRegionProgress[];
   breakdown: ContinentBreakdown[];
 }
 
-export function calculateTravelStats(countries: CountryRecord[], statuses: CountryStatusMap): TravelStats {
-  const breakdown = CONTINENT_ORDER.map((continent) => ({
+export function calculateTravelStats(
+  countries: CountryRecord[],
+  statuses: CountryStatusMap,
+  regionStatuses: RegionStatusMap = {},
+): TravelStats {
+  const breakdown: ContinentBreakdown[] = CONTINENT_ORDER.map((continent) => ({
     continent,
     totalCountries: 0,
     visitedCount: 0,
     wishlistedCount: 0,
+    visitedPercentage: 0,
   }));
 
   const continentIndex = Object.fromEntries(
@@ -37,6 +59,9 @@ export function calculateTravelStats(countries: CountryRecord[], statuses: Count
 
   let visitedCount = 0;
   let wishlistedCount = 0;
+  let visitedRegionCount = 0;
+  let wishlistedRegionCount = 0;
+  const countriesWithVisitedRegions: CountryRegionProgress[] = [];
 
   for (const country of countries) {
     const continentStats = breakdown[continentIndex[country.continent]];
@@ -53,7 +78,33 @@ export function calculateTravelStats(countries: CountryRecord[], statuses: Count
       wishlistedCount += 1;
       continentStats.wishlistedCount += 1;
     }
+
+    const counts = countCountryRegions(regionStatuses, country.code);
+    visitedRegionCount += counts.visited;
+    wishlistedRegionCount += counts.wishlisted;
+    if (counts.visited > 0) {
+      countriesWithVisitedRegions.push({
+        code: country.code,
+        name: country.name,
+        divisionPlural: getCountryDivisionLabel(country.code).plural.toLowerCase(),
+        visitedCount: counts.visited,
+        wishlistedCount: counts.wishlisted,
+        totalRegions: counts.total,
+        visitedPercentage: percentage(counts.visited, counts.total),
+      });
+    }
   }
+
+  for (const item of breakdown) {
+    item.visitedPercentage = percentage(item.visitedCount, item.totalCountries);
+  }
+
+  countriesWithVisitedRegions.sort(
+    (left, right) =>
+      right.visitedPercentage - left.visitedPercentage ||
+      right.visitedCount - left.visitedCount ||
+      left.name.localeCompare(right.name),
+  );
 
   const totalCountries = countries.length;
   const totalContinents = breakdown.length;
@@ -71,6 +122,10 @@ export function calculateTravelStats(countries: CountryRecord[], statuses: Count
     visitedContinentPercentage: percentage(visitedContinentCount, totalContinents),
     wishlistedContinentCount,
     wishlistedContinentPercentage: percentage(wishlistedContinentCount, totalContinents),
+    totalRegions: regions.length,
+    visitedRegionCount,
+    wishlistedRegionCount,
+    countriesWithVisitedRegions,
     breakdown,
   };
 }

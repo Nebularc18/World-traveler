@@ -1,18 +1,24 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useThemePreference } from "../hooks/useThemePreference";
-import { getCountryStatusLabel } from "../utils/countryHelpers";
 import type { CountryRecord } from "../data/countries";
-import type { CountryStatus } from "../theme/types";
+import { getCountryDivisionLabel, getRegionsForCountry } from "../data/regions";
+import { useThemePreference } from "../hooks/useThemePreference";
+import type { CountryStatus, RegionStatusMap } from "../theme/types";
+import { getCountryStatusLabel } from "../utils/countryHelpers";
+import { countCountryRegions } from "../utils/regionStatusChange";
+import { percentage } from "../utils/stats";
 
 interface CountryInfoSheetProps {
   country: CountryRecord;
   status: CountryStatus;
+  regionStatuses?: RegionStatusMap;
   onClose: () => void;
   onShowOnMap?: () => void;
+  onManageRegions?: () => void;
+  onExploreRegionsOnMap?: () => void;
   onSelectStatus: (status: CountryStatus) => Promise<void>;
 }
 
@@ -25,11 +31,11 @@ function assertNever(value: never): never {
 function getActionOptionLabel(status: CountryStatus): string {
   switch (status) {
     case "visited":
-      return "Mark as visited";
+      return "Visited";
     case "wishlisted":
-      return "Add to wishlist";
+      return "Wishlist";
     case "unmarked":
-      return "Clear status";
+      return "Clear";
     default:
       return assertNever(status);
   }
@@ -43,20 +49,40 @@ const actionOptions = COUNTRY_STATUS_ORDER.map((value) => ({
 export function CountryInfoSheet({
   country,
   status,
+  regionStatuses = {},
   onClose,
   onShowOnMap,
+  onManageRegions,
+  onExploreRegionsOnMap,
   onSelectStatus,
 }: CountryInfoSheetProps) {
   const { theme } = useThemePreference();
   const insets = useSafeAreaInsets();
   const [pendingStatus, setPendingStatus] = useState<CountryStatus | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
+
+  const divisionLabel = useMemo(() => getCountryDivisionLabel(country.code), [country.code]);
+  const countryRegions = useMemo(() => getRegionsForCountry(country.code), [country.code]);
+  const regionCounts = useMemo(
+    () => countCountryRegions(regionStatuses, country.code),
+    [country.code, regionStatuses],
+  );
+  const visitedRegionNames = useMemo(
+    () =>
+      countryRegions
+        .filter((region) => regionStatuses[region.code] === "visited")
+        .map((region) => region.name),
+    [countryRegions, regionStatuses],
+  );
+  const visitedPct = percentage(regionCounts.visited, regionCounts.total);
+
   const badgeBackgroundColor = {
     unmarked: theme.colors.cardAlt,
     visited: theme.colors.successSoft,
     wishlisted: theme.colors.warningSoft,
   }[status];
   const isWriting = pendingStatus !== null;
+  const pluralLower = divisionLabel.plural.toLowerCase();
 
   return (
     <Modal
@@ -94,20 +120,8 @@ export function CountryInfoSheet({
               </Text>
             </View>
             <View style={styles.headerActions}>
-              <View
-                style={[
-                  styles.badge,
-                  {
-                    backgroundColor: badgeBackgroundColor,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.badgeText,
-                    { color: theme.colors.text },
-                  ]}
-                >
+              <View style={[styles.badge, { backgroundColor: badgeBackgroundColor }]}>
+                <Text style={[styles.badgeText, { color: theme.colors.text }]}>
                   {getCountryStatusLabel(status)}
                 </Text>
               </View>
@@ -130,21 +144,22 @@ export function CountryInfoSheet({
               </Pressable>
             </View>
           </View>
-          {onShowOnMap ? (
-            <Pressable
-              accessibilityRole="button"
-              disabled={isWriting}
-              onPress={onShowOnMap}
-              style={[styles.mapAction, isWriting && styles.disabled]}
-            >
-              <MaterialCommunityIcons color={theme.colors.primary} name="map-marker-outline" size={20} />
-              <Text style={[styles.actionLabel, { color: theme.colors.primary }]}>Show on map</Text>
-            </Pressable>
-          ) : null}
 
-          <View style={styles.actions}>
+          <View style={styles.actionsRow}>
             {actionOptions.map((option) => {
               const selected = option.value === status;
+              const selectedBg =
+                option.value === "visited"
+                  ? theme.colors.successSoft
+                  : option.value === "wishlisted"
+                    ? theme.colors.warningSoft
+                    : theme.colors.primarySoft;
+              const selectedBorder =
+                option.value === "visited"
+                  ? theme.colors.success
+                  : option.value === "wishlisted"
+                    ? theme.colors.warning
+                    : theme.colors.primary;
               return (
                 <Pressable
                   accessibilityRole="button"
@@ -171,8 +186,8 @@ export function CountryInfoSheet({
                   style={[
                     styles.actionButton,
                     {
-                      backgroundColor: selected ? theme.colors.primarySoft : theme.colors.cardAlt,
-                      borderColor: selected ? theme.colors.primary : theme.colors.border,
+                      backgroundColor: selected ? selectedBg : theme.colors.cardAlt,
+                      borderColor: selected ? selectedBorder : theme.colors.border,
                       opacity: isWriting ? 0.7 : 1,
                     },
                   ]}
@@ -184,6 +199,122 @@ export function CountryInfoSheet({
               );
             })}
           </View>
+
+          {regionCounts.total > 0 ? (
+            <View
+              style={[
+                styles.regionsCard,
+                { backgroundColor: theme.colors.cardAlt, borderColor: theme.colors.border },
+              ]}
+            >
+              <View style={styles.regionsHeader}>
+                <Text style={[styles.regionsTitle, { color: theme.colors.text }]}>
+                  {divisionLabel.plural}
+                </Text>
+                <Text style={[styles.regionsCount, { color: theme.colors.textMuted }]}>
+                  {regionCounts.visited} / {regionCounts.total} visited
+                </Text>
+              </View>
+
+              <View style={[styles.progressTrack, { backgroundColor: theme.colors.surface }]}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      backgroundColor: theme.colors.mapVisited,
+                      width: `${Math.min(100, visitedPct)}%`,
+                    },
+                  ]}
+                />
+              </View>
+
+              {visitedRegionNames.length > 0 ? (
+                <View style={styles.chipsRow}>
+                  {visitedRegionNames.slice(0, 4).map((name) => (
+                    <View
+                      key={name}
+                      style={[
+                        styles.chip,
+                        { backgroundColor: theme.colors.successSoft, borderColor: theme.colors.success },
+                      ]}
+                    >
+                      <Text style={[styles.chipText, { color: theme.colors.text }]}>{name}</Text>
+                    </View>
+                  ))}
+                  {visitedRegionNames.length > 4 ? (
+                    <View
+                      style={[
+                        styles.chip,
+                        { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+                      ]}
+                    >
+                      <Text style={[styles.chipText, { color: theme.colors.textMuted }]}>
+                        +{visitedRegionNames.length - 4} more
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+
+              <View style={styles.regionButtonsRow}>
+                {onManageRegions ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={isWriting}
+                    onPress={onManageRegions}
+                    style={[
+                      styles.regionActionButton,
+                      { backgroundColor: theme.colors.primary, borderColor: theme.colors.primary },
+                    ]}
+                  >
+                    <MaterialCommunityIcons
+                      color={theme.isDark ? theme.colors.background : "#FFFFFF"}
+                      name="format-list-checks"
+                      size={18}
+                    />
+                    <Text
+                      style={[
+                        styles.regionActionPrimaryText,
+                        { color: theme.isDark ? theme.colors.background : "#FFFFFF" },
+                      ]}
+                    >
+                      Pick {pluralLower}
+                    </Text>
+                  </Pressable>
+                ) : null}
+
+                {onExploreRegionsOnMap ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    disabled={isWriting}
+                    onPress={onExploreRegionsOnMap}
+                    style={[
+                      styles.regionActionButton,
+                      { backgroundColor: theme.colors.surface, borderColor: theme.colors.border },
+                    ]}
+                  >
+                    <MaterialCommunityIcons color={theme.colors.primary} name="map-search-outline" size={18} />
+                    <Text style={[styles.regionActionSecondaryText, { color: theme.colors.text }]}>
+                      Explore on map
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+
+          {onShowOnMap && !onExploreRegionsOnMap ? (
+            <Pressable
+              accessibilityRole="button"
+              disabled={isWriting}
+              onPress={onShowOnMap}
+              style={[styles.mapAction, isWriting && styles.disabled]}
+            >
+              <MaterialCommunityIcons color={theme.colors.primary} name="map-marker-outline" size={20} />
+              <Text style={[styles.actionLabel, { color: theme.colors.primary }]}>Show on map</Text>
+            </Pressable>
+          ) : null}
+
           {saveFailed ? (
             <Text accessibilityRole="alert" style={{ color: theme.colors.warning }}>
               Couldn&apos;t save the status. Try again.
@@ -215,9 +346,9 @@ const styles = StyleSheet.create({
     width: "100%",
   },
   sheetContent: {
-    gap: 20,
-    paddingHorizontal: 24,
-    paddingTop: 22,
+    gap: 16,
+    paddingHorizontal: 20,
+    paddingTop: 20,
   },
   header: {
     alignItems: "flex-start",
@@ -244,7 +375,7 @@ const styles = StyleSheet.create({
   badge: {
     borderRadius: 999,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 7,
   },
   badgeText: {
     fontSize: 13,
@@ -258,17 +389,89 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     width: 34,
   },
-  actions: {
-    gap: 12,
+  actionsRow: {
+    flexDirection: "row",
+    gap: 8,
   },
   actionButton: {
-    borderRadius: 18,
+    alignItems: "center",
+    borderRadius: 16,
     borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 16,
+    flex: 1,
+    justifyContent: "center",
+    minHeight: 48,
+    paddingHorizontal: 10,
+    paddingVertical: 12,
   },
   actionLabel: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  regionsCard: {
+    borderRadius: 20,
+    borderWidth: 1,
+    gap: 12,
+    padding: 14,
+  },
+  regionsHeader: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  regionsTitle: {
     fontSize: 16,
+    fontWeight: "700",
+  },
+  regionsCount: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  progressTrack: {
+    borderRadius: 999,
+    height: 7,
+    overflow: "hidden",
+  },
+  progressFill: {
+    borderRadius: 999,
+    height: "100%",
+  },
+  chipsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  chip: {
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  chipText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  regionButtonsRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  regionActionButton: {
+    alignItems: "center",
+    borderRadius: 14,
+    borderWidth: 1,
+    flex: 1,
+    flexDirection: "row",
+    gap: 6,
+    justifyContent: "center",
+    minHeight: 44,
+    paddingHorizontal: 12,
+  },
+  regionActionPrimaryText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  regionActionSecondaryText: {
+    fontSize: 14,
     fontWeight: "600",
   },
   mapAction: {
