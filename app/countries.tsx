@@ -7,6 +7,7 @@ import { CountryInfoSheet } from "../components/CountryInfoSheet";
 import { CountryList } from "../components/CountryList";
 import { CountryStatusLoadState } from "../components/CountryStatusLoadState";
 import { CONTINENT_ORDER } from "../data/continents";
+import { hasRegionPolygons } from "../data/regionMap";
 import { useCountryStatuses } from "../hooks/useCountryStatuses";
 import { useThemePreference } from "../hooks/useThemePreference";
 import { getCountryByCode } from "../utils/countryHelpers";
@@ -17,7 +18,7 @@ export default function CountriesScreen() {
   const selectedContinent = CONTINENT_ORDER.find((item) => item === continent);
   const initialFilter = filter === "visited" || filter === "wishlisted" || filter === "unmarked" ? filter : "all";
   const { isHydrated, theme } = useThemePreference();
-  const { loadState, statuses, setCountryStatus } = useCountryStatuses();
+  const { loadState, statuses, regionStatuses, setCountryStatus } = useCountryStatuses();
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const selectedCountry = getCountryByCode(selectedCode);
 
@@ -41,6 +42,7 @@ export default function CountriesScreen() {
           initialFilter={initialFilter}
           onBack={goBack}
           onCountryPress={setSelectedCode}
+          regionStatuses={regionStatuses}
           statuses={statuses}
         />
       )}
@@ -49,11 +51,30 @@ export default function CountriesScreen() {
           key={selectedCountry.code}
           country={selectedCountry}
           onClose={() => setSelectedCode(null)}
-          onSelectStatus={(status) => setCountryStatus(selectedCountry.code, status)}
-          onShowOnMap={Platform.OS === "web" ? undefined : () => {
+          onExploreRegionsOnMap={
+            Platform.OS !== "web" && hasRegionPolygons(selectedCountry.code)
+              ? () => {
+                  const code = selectedCountry.code;
+                  setSelectedCode(null);
+                  router.dismissTo({ pathname: "/", params: { mapCountry: code, exploreRegions: "1" } });
+                }
+              : undefined
+          }
+          onManageRegions={() => {
+            const code = selectedCountry.code;
             setSelectedCode(null);
-            router.dismissTo({ pathname: "/", params: { mapCountry: selectedCountry.code } });
+            router.push({ pathname: "/country/[code]", params: { code } });
           }}
+          onSelectStatus={(status) => setCountryStatus(selectedCountry.code, status)}
+          onShowOnMap={
+            Platform.OS === "web"
+              ? undefined
+              : () => {
+                  setSelectedCode(null);
+                  router.dismissTo({ pathname: "/", params: { mapCountry: selectedCountry.code } });
+                }
+          }
+          regionStatuses={regionStatuses}
           status={statuses[selectedCountry.code] ?? "unmarked"}
         />
       ) : null}

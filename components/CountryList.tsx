@@ -12,10 +12,12 @@ import {
 
 import { countries } from "../data/countries";
 import type { ContinentKey } from "../data/continents";
+import { getCountryDivisionLabel } from "../data/regions";
 import { useThemePreference } from "../hooks/useThemePreference";
-import type { CountryStatus, CountryStatusMap } from "../theme/types";
+import type { CountryStatus, CountryStatusMap, RegionStatusMap } from "../theme/types";
 import { getCountryStatusColor, getCountryStatusLabel } from "../utils/countryHelpers";
-import { normalizeCountrySearch, rankCountrySearch } from "../utils/countrySearch";
+import { findMatchingRegionName, normalizeCountrySearch, rankCountrySearch } from "../utils/countrySearch";
+import { countCountryRegions } from "../utils/regionStatusChange";
 
 export type CountryListFilter = "all" | CountryStatus;
 
@@ -32,9 +34,17 @@ interface CountryListProps {
   onBack?: () => void;
   onCountryPress: (code: string) => void;
   statuses: CountryStatusMap;
+  regionStatuses?: RegionStatusMap;
 }
 
-export function CountryList({ continent, initialFilter = "all", onBack, onCountryPress, statuses }: CountryListProps) {
+export function CountryList({
+  continent,
+  initialFilter = "all",
+  onBack,
+  onCountryPress,
+  statuses,
+  regionStatuses = {},
+}: CountryListProps) {
   const { theme } = useThemePreference();
   const { colors } = theme;
   const [query, setQuery] = useState("");
@@ -47,9 +57,13 @@ export function CountryList({ continent, initialFilter = "all", onBack, onCountr
         return [];
       }
       const rank = rankCountrySearch(country, search);
-      return rank < 0 ? [] : [{ country, rank }];
+      if (rank < 0) {
+        return [];
+      }
+      const matchedRegion = rank === 2 ? findMatchingRegionName(country.code, search) : null;
+      return [{ country, rank, matchedRegion }];
     });
-    return matches.sort((left, right) => left.rank - right.rank).map(({ country }) => country);
+    return matches.sort((left, right) => left.rank - right.rank);
   }, [continent, filter, search, statuses]);
 
   return (
@@ -73,11 +87,11 @@ export function CountryList({ continent, initialFilter = "all", onBack, onCountr
       <View style={[styles.search, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         <MaterialCommunityIcons color={colors.textMuted} name="magnify" size={22} />
         <TextInput
-          accessibilityLabel="Search countries"
+          accessibilityLabel="Search countries or regions"
           autoCapitalize="none"
           autoCorrect={false}
           onChangeText={setQuery}
-          placeholder="Search countries"
+          placeholder="Search countries or regions"
           placeholderTextColor={colors.textMuted}
           returnKeyType="search"
           style={[styles.input, { color: colors.text }]}
@@ -122,28 +136,41 @@ export function CountryList({ continent, initialFilter = "all", onBack, onCountr
         contentContainerStyle={styles.results}
         data={results}
         keyboardShouldPersistTaps="handled"
-        keyExtractor={(country) => country.code}
+        keyExtractor={({ country }) => country.code}
         ListEmptyComponent={
           <Text style={[styles.empty, { color: colors.textMuted }]}>
-            {search ? "No countries match your search." : "No countries in this view yet."}
+            {search ? "No countries or regions match your search." : "No countries in this view yet."}
           </Text>
         }
-        renderItem={({ item }) => {
-          const status = statuses[item.code] ?? "unmarked";
+        renderItem={({ item: { country, matchedRegion } }) => {
+          const status = statuses[country.code] ?? "unmarked";
           const label = getCountryStatusLabel(status);
+          const regionCounts = countCountryRegions(regionStatuses, country.code);
+          const divisionLabel = getCountryDivisionLabel(country.code);
+          const subtitleParts = [country.continent as string];
+          if (regionCounts.visited > 0) {
+            subtitleParts.push(
+              `${regionCounts.visited}/${regionCounts.total} ${divisionLabel.plural.toLowerCase()}`,
+            );
+          }
+          if (matchedRegion) {
+            subtitleParts.push(`Includes ${matchedRegion}`);
+          }
           return (
             <Pressable
-              accessibilityLabel={`${item.name}, ${item.continent}, ${label}`}
+              accessibilityLabel={`${country.name}, ${subtitleParts.join(", ")}, ${label}`}
               accessibilityRole="button"
               onPress={() => {
                 Keyboard.dismiss();
-                onCountryPress(item.code);
+                onCountryPress(country.code);
               }}
               style={[styles.country, { backgroundColor: colors.surface, borderColor: colors.border }]}
             >
               <View style={styles.countryName}>
-                <Text style={[styles.name, { color: colors.text }]}>{item.name}</Text>
-                <Text style={{ color: colors.textMuted }}>{item.continent}</Text>
+                <Text style={[styles.name, { color: colors.text }]}>{country.name}</Text>
+                <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 13 }}>
+                  {subtitleParts.join(" · ")}
+                </Text>
               </View>
               <View style={styles.status}>
                 <View style={[styles.dot, { backgroundColor: getCountryStatusColor(theme, status) }]} />

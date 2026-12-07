@@ -8,10 +8,11 @@ import {
   updateCountryStatusSnapshot,
   type CountryStatusSnapshot,
   type CountryStatusUpdateOptions,
+  type TravelHistory,
   type UpdateCountryStatuses,
 } from "./countryStatusData";
 
-export { CorruptCountryStatusesError } from "./countryStatusData";
+export { CorruptCountryStatusesError, type TravelHistory } from "./countryStatusData";
 
 const DATABASE_NAME = "world-traveler";
 const STORE_NAME = "country-statuses";
@@ -105,8 +106,13 @@ function notifyOtherTabs() {
   }
 }
 
+export async function getStoredTravelHistory({ discardCorrupt = false } = {}): Promise<TravelHistory> {
+  const snapshot = await accessStatuses(undefined, { recoverCorrupt: discardCorrupt });
+  return { statuses: snapshot.statuses, regionStatuses: snapshot.regionStatuses };
+}
+
 export async function getStoredCountryStatuses({ discardCorrupt = false } = {}): Promise<CountryStatusMap> {
-  return (await accessStatuses(undefined, { recoverCorrupt: discardCorrupt })).statuses;
+  return (await getStoredTravelHistory({ discardCorrupt })).statuses;
 }
 
 export function updateStoredCountryStatuses(

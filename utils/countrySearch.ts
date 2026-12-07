@@ -1,4 +1,5 @@
 import { countries } from "../data/countries";
+import { getRegionsForCountry } from "../data/regions";
 
 const aliases: Record<string, string[]> = {
   CD: ["DR Congo", "Democratic Republic of the Congo", "Congo Kinshasa"],
@@ -34,6 +35,32 @@ const searchNames = new Map(
   countries.map(({ code, name }) => [code, [name, ...(aliases[code] ?? [])].map(normalizeCountrySearch)]),
 );
 
+const regionSearchEntriesByCountry = new Map(
+  countries.map(({ code }) => [
+    code,
+    getRegionsForCountry(code).map((region) => ({
+      name: region.name,
+      normalized: normalizeCountrySearch(region.name),
+    })),
+  ]),
+);
+
+export function findMatchingRegionName(countryCode: string, search: string): string | null {
+  if (!search || search.length < 2) {
+    return null;
+  }
+  const entries = regionSearchEntriesByCountry.get(countryCode);
+  if (!entries) {
+    return null;
+  }
+  const exact = entries.find((entry) => entry.normalized === search);
+  if (exact) {
+    return exact.name;
+  }
+  const partial = entries.find((entry) => entry.normalized.includes(search));
+  return partial?.name ?? null;
+}
+
 export function rankCountrySearch(
   { code, code3 }: { code: string; code3: string },
   search: string,
@@ -42,5 +69,11 @@ export function rankCountrySearch(
   if (!search || code.toLowerCase() === search || code3.toLowerCase() === search || names.includes(search)) {
     return 0;
   }
-  return names.some((name) => name.includes(search)) ? 1 : -1;
+  if (names.some((name) => name.includes(search))) {
+    return 1;
+  }
+  if (findMatchingRegionName(code, search)) {
+    return 2;
+  }
+  return -1;
 }

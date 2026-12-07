@@ -11,6 +11,7 @@
     "test": "node --test",
     "typecheck": "tsc --noEmit",
     "generate:world-data": "node ./scripts/generate-world-data.mjs",
+    "generate:region-data": "node ./scripts/generate-region-data.mjs",
     "doctor": "npx expo-doctor"
   },
   "dependencies": {
@@ -40,11 +41,15 @@
     "@maplibre/maplibre-gl-style-spec": "^24.8.3",
     "@types/geojson": "^7946.0.16",
     "@types/react": "~19.2.10",
+    "@types/topojson-client": "^3.1.5",
+    "@types/topojson-specification": "^1.0.5",
     "babel-preset-expo": "~55.0.16",
     "eslint": "^9.39.4",
     "eslint-config-expo": "^55.0.0",
     "fake-indexeddb": "^6.2.8",
     "topojson-client": "^3.1.0",
+    "topojson-server": "^3.0.1",
+    "topojson-simplify": "^3.0.3",
     "typescript": "~5.9.2",
     "world-atlas": "^2.0.2",
     "world-countries": "^5.1.0"

@@ -1,10 +1,11 @@
-import type { CountryStatus, CountryStatusMap } from "../theme/types";
+import type { CountryStatus, CountryStatusMap, RegionStatusMap } from "../theme/types";
 
 export interface CountryStatusChange {
   code: string;
   previous: CountryStatus;
   status: CountryStatus;
   revision: string;
+  previousRegions?: RegionStatusMap;
 }
 
 export function applyCountryStatus(

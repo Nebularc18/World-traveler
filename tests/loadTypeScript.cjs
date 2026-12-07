@@ -26,7 +26,18 @@ function loadTypeScript(file, mocks = {}, globals = {}) {
     const exports = {};
     loadedModules.set(filename, exports);
     compileFunction(source, ["require", "exports"], { filename, contextExtensions: [globals] })(
-      (name) => Object.hasOwn(mocks, name) ? mocks[name] : load(resolve(dirname(filename), `${name}.ts`)),
+      (name) => {
+        if (Object.hasOwn(mocks, name)) {
+          return mocks[name];
+        }
+        if (!name.startsWith(".")) {
+          return require(name);
+        }
+        if (name.endsWith(".json")) {
+          return require(resolve(dirname(filename), name));
+        }
+        return load(resolve(dirname(filename), `${name}.ts`));
+      },
       exports,
     );
     return exports;
