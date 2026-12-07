@@ -57,7 +57,9 @@ export default function CountryRegionsScreen() {
 
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<RegionFilter>("all");
-  const [busyCode, setBusyCode] = useState<string | null>(null);
+  const [pendingRegionCodes, setPendingRegionCodes] = useState<Record<string, boolean>>({});
+  const [confirmBulkAction, setConfirmBulkAction] = useState<"visited" | "unmarked" | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const regions = useMemo(() => (country ? getRegionsForCountry(country.code) : []), [country]);
   const divisionLabel = useMemo(
@@ -82,10 +84,8 @@ export default function CountryRegionsScreen() {
         return true;
       }
       const normalizedName = normalizeCountrySearch(region.name);
-      return (
-        normalizedName.includes(normalizedQuery) ||
-        region.code.toLowerCase().includes(normalizedQuery)
-      );
+      const normalizedCode = normalizeCountrySearch(region.code);
+      return normalizedName.includes(normalizedQuery) || normalizedCode.includes(normalizedQuery);
     });
   }, [filter, normalizedQuery, regionStatuses, regions]);
 
@@ -98,28 +98,65 @@ export default function CountryRegionsScreen() {
     }
   }
 
-  async function handleToggleVisited(region: RegionRecord) {
-    if (busyCode) {
+  async function handleSelectCountryStatus(nextStatus: CountryStatus) {
+    if (!country || nextStatus === countryStatus) {
       return;
     }
-    setBusyCode(region.code);
+    setSaveError(null);
+    setConfirmBulkAction(null);
     try {
-      await toggleRegionVisited(region.code);
-    } finally {
-      setBusyCode(null);
+      await setCountryStatus(country.code, nextStatus);
+    } catch {
+      setSaveError("Couldn't save country status. Try again.");
     }
   }
 
-  async function handleToggleWishlist(region: RegionRecord) {
-    if (busyCode) {
+  async function runRegionAction(regionCode: string, action: () => Promise<void>) {
+    if (pendingRegionCodes[regionCode]) {
       return;
     }
-    setBusyCode(region.code);
+    setSaveError(null);
+    setConfirmBulkAction(null);
+    setPendingRegionCodes((current) => ({ ...current, [regionCode]: true }));
     try {
-      const current = regionStatuses[region.code] ?? "unmarked";
-      await setRegionStatus(region.code, current === "wishlisted" ? "unmarked" : "wishlisted");
+      await action();
+    } catch {
+      setSaveError("Couldn't save region status. Try again.");
     } finally {
-      setBusyCode(null);
+      setPendingRegionCodes((current) => {
+        const next = { ...current };
+        delete next[regionCode];
+        return next;
+      });
+    }
+  }
+
+  function handleToggleVisited(region: RegionRecord) {
+    return runRegionAction(region.code, () => toggleRegionVisited(region.code));
+  }
+
+  function handleToggleWishlist(region: RegionRecord) {
+    return runRegionAction(region.code, () => {
+      const current = regionStatuses[region.code] ?? "unmarked";
+      return setRegionStatus(region.code, current === "wishlisted" ? "unmarked" : "wishlisted");
+    });
+  }
+
+  async function handleBulkAction(action: "visited" | "unmarked") {
+    if (!country) {
+      return;
+    }
+    if (confirmBulkAction !== action) {
+      setConfirmBulkAction(action);
+      setSaveError(null);
+      return;
+    }
+    setConfirmBulkAction(null);
+    setSaveError(null);
+    try {
+      await setAllCountryRegionsStatus(country.code, action);
+    } catch {
+      setSaveError("Couldn't update regions. Try again.");
     }
   }
 
@@ -209,8 +246,9 @@ export default function CountryRegionsScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityState={{ selected }}
+                disabled={selected}
                 key={option.value}
-                onPress={() => void setCountryStatus(country.code, option.value)}
+                onPress={() => void handleSelectCountryStatus(option.value)}
                 style={[
                   styles.statusSegment,
                   selected && { backgroundColor: activeBg, borderColor: activeBorder, borderWidth: 1 },
@@ -255,34 +293,55 @@ export default function CountryRegionsScreen() {
                 <Pressable
                   accessibilityRole="button"
                   disabled={counts.visited === counts.total}
-                  onPress={() => void setAllCountryRegionsStatus(country.code, "visited")}
+                  onPress={() => void handleBulkAction("visited")}
                   style={({ pressed }) => [
                     styles.bulkButton,
                     {
-                      backgroundColor: colors.cardAlt,
-                      borderColor: colors.border,
+                      backgroundColor: confirmBulkAction === "visited" ? colors.successSoft : colors.cardAlt,
+                      borderColor: confirmBulkAction === "visited" ? colors.success : colors.border,
                       opacity: counts.visited === counts.total || pressed ? 0.5 : 1,
                     },
                   ]}
                 >
-                  <Text style={[styles.bulkButtonText, { color: colors.text }]}>Mark all visited</Text>
+                  <Text style={[styles.bulkButtonText, { color: colors.text }]}>
+                    {confirmBulkAction === "visited" ? "Confirm mark all?" : "Mark all visited"}
+                  </Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
                   disabled={counts.visited === 0 && counts.wishlisted === 0}
-                  onPress={() => void setAllCountryRegionsStatus(country.code, "unmarked")}
+                  onPress={() => void handleBulkAction("unmarked")}
                   style={({ pressed }) => [
                     styles.bulkButton,
                     {
-                      backgroundColor: colors.cardAlt,
-                      borderColor: colors.border,
+                      backgroundColor: confirmBulkAction === "unmarked" ? colors.warningSoft : colors.cardAlt,
+                      borderColor: confirmBulkAction === "unmarked" ? colors.warning : colors.border,
                       opacity: (counts.visited === 0 && counts.wishlisted === 0) || pressed ? 0.5 : 1,
                     },
                   ]}
                 >
-                  <Text style={[styles.bulkButtonText, { color: colors.text }]}>Clear {pluralLower}</Text>
+                  <Text style={[styles.bulkButtonText, { color: colors.text }]}>
+                    {confirmBulkAction === "unmarked" ? `Confirm clear?` : `Clear ${pluralLower}`}
+                  </Text>
                 </Pressable>
+                {confirmBulkAction ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setConfirmBulkAction(null)}
+                    style={[
+                      styles.cancelBulkButton,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.bulkButtonText, { color: colors.textMuted }]}>Cancel</Text>
+                  </Pressable>
+                ) : null}
               </View>
+              {saveError ? (
+                <Text accessibilityRole="alert" style={{ color: colors.warning, fontSize: 13, fontWeight: "600" }}>
+                  {saveError}
+                </Text>
+              ) : null}
             </View>
 
             <View style={[styles.search, { backgroundColor: colors.surface, borderColor: colors.border }]}>
@@ -546,6 +605,14 @@ const styles = StyleSheet.create({
   bulkButtonText: {
     fontSize: 13,
     fontWeight: "600",
+  },
+  cancelBulkButton: {
+    alignItems: "center",
+    borderRadius: 12,
+    borderWidth: 1,
+    justifyContent: "center",
+    minHeight: 36,
+    paddingHorizontal: 10,
   },
   search: {
     alignItems: "center",

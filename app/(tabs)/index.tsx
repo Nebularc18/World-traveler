@@ -38,6 +38,7 @@ export default function MapScreen() {
   const [focusTarget, setFocusTarget] = useState<{ code: string } | null>(null);
   const [activeRegionCountryCode, setActiveRegionCountryCode] = useState<string | null>(null);
   const [lastTappedRegionCode, setLastTappedRegionCode] = useState<string | null>(null);
+  const [regionSaveError, setRegionSaveError] = useState<string | null>(null);
 
   const showCountryList = isWeb || isBrowsing;
   const selectedCountry = getCountryByCode(selectedCode);
@@ -62,6 +63,7 @@ export default function MapScreen() {
   const exitRegionMode = useCallback(() => {
     setActiveRegionCountryCode(null);
     setLastTappedRegionCode(null);
+    setRegionSaveError(null);
   }, []);
 
   const showOnMap = useCallback((code: string, openRegions = false) => {
@@ -90,7 +92,10 @@ export default function MapScreen() {
 
   const handleRegionPress = useCallback((regionCode: string) => {
     setLastTappedRegionCode(regionCode);
-    void toggleRegionVisited(regionCode);
+    setRegionSaveError(null);
+    void toggleRegionVisited(regionCode).catch(() => {
+      setRegionSaveError("Couldn't save region status. Try again.");
+    });
   }, [toggleRegionVisited]);
 
   const clearMapFocus = useCallback(() => {
@@ -229,8 +234,8 @@ export default function MapScreen() {
                         <Text style={[styles.regionSelectionName, { color: colors.text }]}>
                           {lastTappedRegion.name}
                         </Text>
-                        <Text style={[styles.regionSelectionStatus, { color: colors.textMuted }]}>
-                          {lastTappedRegion.type} · {getCountryStatusLabel(lastTappedRegionStatus)}
+                        <Text style={[styles.regionSelectionStatus, { color: regionSaveError ? colors.warning : colors.textMuted }]}>
+                          {regionSaveError ?? `${lastTappedRegion.type} · ${getCountryStatusLabel(lastTappedRegionStatus)}`}
                         </Text>
                       </View>
                       <Pressable
@@ -240,12 +245,15 @@ export default function MapScreen() {
                             : `Add ${lastTappedRegion.name} to wishlist`
                         }
                         accessibilityRole="button"
-                        onPress={() =>
+                        onPress={() => {
+                          setRegionSaveError(null);
                           void setRegionStatus(
                             lastTappedRegion.code,
                             lastTappedRegionStatus === "wishlisted" ? "unmarked" : "wishlisted",
-                          )
-                        }
+                          ).catch(() => {
+                            setRegionSaveError("Couldn't save region status. Try again.");
+                          });
+                        }}
                         style={[
                           styles.regionMiniButton,
                           {

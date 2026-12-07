@@ -1,3 +1,4 @@
+import { regionsByCode } from "../data/regions";
 import type { CountryStatusMap, RegionStatusMap } from "../theme/types";
 
 export const COUNTRY_STATUSES_KEY = "world-traveler/country-statuses";
@@ -84,17 +85,21 @@ function isCombinedUpdateResult(
   );
 }
 
-function haveRegionMapsChanged(previous: RegionStatusMap, next: RegionStatusMap): boolean {
+function getChangedRegionCountryCodes(previous: RegionStatusMap, next: RegionStatusMap): string[] {
   if (previous === next) {
-    return false;
+    return [];
   }
+  const changedCountries = new Set<string>();
   const keys = new Set([...Object.keys(previous), ...Object.keys(next)]);
   for (const key of keys) {
     if (previous[key] !== next[key]) {
-      return true;
+      const countryCode = regionsByCode[key]?.countryCode;
+      if (countryCode) {
+        changedCountries.add(countryCode);
+      }
     }
   }
-  return false;
+  return [...changedCountries];
 }
 
 export function updateCountryStatusSnapshot(
@@ -112,7 +117,14 @@ export function updateCountryStatusSnapshot(
       codes.add(code);
     }
   }
-  const regionsChanged = haveRegionMapsChanged(current.regionStatuses, regionStatuses);
+  const changedRegionCountries = getChangedRegionCountryCodes(current.regionStatuses, regionStatuses);
+  for (const countryCode of changedRegionCountries) {
+    codes.add(countryCode);
+  }
+  const regionsChanged = changedRegionCountries.length > 0 || (
+    current.regionStatuses !== regionStatuses &&
+    Object.keys(current.regionStatuses).length !== Object.keys(regionStatuses).length
+  );
 
   if (codes.size === 0 && !regionsChanged) {
     return current;

@@ -67,11 +67,8 @@ export function CountryInfoSheet({
     () => countCountryRegions(regionStatuses, country.code),
     [country.code, regionStatuses],
   );
-  const visitedRegionNames = useMemo(
-    () =>
-      countryRegions
-        .filter((region) => regionStatuses[region.code] === "visited")
-        .map((region) => region.name),
+  const visitedRegions = useMemo(
+    () => countryRegions.filter((region) => regionStatuses[region.code] === "visited"),
     [countryRegions, regionStatuses],
   );
   const visitedPct = percentage(regionCounts.visited, regionCounts.total);
@@ -228,20 +225,20 @@ export function CountryInfoSheet({
                 />
               </View>
 
-              {visitedRegionNames.length > 0 ? (
+              {visitedRegions.length > 0 ? (
                 <View style={styles.chipsRow}>
-                  {visitedRegionNames.slice(0, 4).map((name) => (
+                  {visitedRegions.slice(0, 4).map((region) => (
                     <View
-                      key={name}
+                      key={region.code}
                       style={[
                         styles.chip,
                         { backgroundColor: theme.colors.successSoft, borderColor: theme.colors.success },
                       ]}
                     >
-                      <Text style={[styles.chipText, { color: theme.colors.text }]}>{name}</Text>
+                      <Text style={[styles.chipText, { color: theme.colors.text }]}>{region.name}</Text>
                     </View>
                   ))}
-                  {visitedRegionNames.length > 4 ? (
+                  {visitedRegions.length > 4 ? (
                     <View
                       style={[
                         styles.chip,
@@ -249,7 +246,7 @@ export function CountryInfoSheet({
                       ]}
                     >
                       <Text style={[styles.chipText, { color: theme.colors.textMuted }]}>
-                        +{visitedRegionNames.length - 4} more
+                        +{visitedRegions.length - 4} more
                       </Text>
                     </View>
                   ) : null}

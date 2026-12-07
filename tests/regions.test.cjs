@@ -20,6 +20,12 @@ const { findMatchingRegionName, normalizeCountrySearch, rankCountrySearch } = lo
   require.resolve("../utils/countrySearch.ts"),
 );
 const { calculateTravelStats } = loadTypeScript(require.resolve("../utils/stats.ts"));
+const { EMPTY_COUNTRY_STATUS_SNAPSHOT, updateCountryStatusSnapshot } = loadTypeScript(
+  require.resolve("../storage/countryStatusData.ts"),
+);
+const { applyCountryStatus, revertCountryStatus } = loadTypeScript(
+  require.resolve("../utils/countryStatusChange.ts"),
+);
 
 test("Sweden includes all 21 counties including Skåne and Blekinge with polygons", () => {
   const swedenRegions = getRegionsForCountry("SE");
@@ -80,4 +86,31 @@ test("searching for Skåne or Blekinge resolves to Sweden", () => {
     assert.equal(findMatchingRegionName("SE", normalized), expectedRegion);
     assert.equal(rankCountrySearch({ code: "SE", code3: "SWE" }, normalized), 2);
   }
+});
+
+test("region-only writes bump parent country revision so stale Undo does not overwrite newer region choices", () => {
+  const initial = updateCountryStatusSnapshot(EMPTY_COUNTRY_STATUS_SNAPSHOT, () => ({
+    statuses: { SE: "visited" },
+    regionStatuses: { "SE-M": "visited" },
+  }));
+  const cleared = updateCountryStatusSnapshot(initial, (current, _rev, currentRegions) => ({
+    statuses: applyCountryStatus(current, "SE", "unmarked"),
+    regionStatuses: clearCountryRegionStatuses(currentRegions, "SE"),
+  }));
+  const clearChange = {
+    code: "SE",
+    previous: "visited",
+    status: "unmarked",
+    revision: cleared.revisions.SE,
+  };
+
+  // Wishlist Blekinge while Sweden remains unmarked.
+  const wishlistedBlekinge = updateCountryStatusSnapshot(cleared, (current, _rev, currentRegions) =>
+    applyRegionStatusWithCountry(current, currentRegions, "SE-K", "wishlisted"),
+  );
+  assert.notEqual(wishlistedBlekinge.revisions.SE, clearChange.revision);
+  assert.equal(
+    revertCountryStatus(wishlistedBlekinge.statuses, clearChange, wishlistedBlekinge.revisions.SE),
+    wishlistedBlekinge.statuses,
+  );
 });
