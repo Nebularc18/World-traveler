@@ -1,9 +1,12 @@
+import { VisitDates } from "./VisitDates";
 import { useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { MaterialCommunityIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import type { CountryRecord } from "../data/countries";
+import { useCountryStatuses } from "../hooks/useCountryStatuses";
+import { disputedTerritoryOptions, getTerritoryParent } from "../utils/territoryCounting";
+import { countriesByCode, type CountryRecord } from "../data/countries";
 import { getCountryDivisionLabel, getRegionsForCountry } from "../data/regions";
 import { useThemePreference } from "../hooks/useThemePreference";
 import type { CountryStatus, RegionStatusMap } from "../theme/types";
@@ -57,6 +60,8 @@ export function CountryInfoSheet({
   onSelectStatus,
 }: CountryInfoSheetProps) {
   const { theme } = useThemePreference();
+  const { territoryParents } = useCountryStatuses();
+  const countedAs = getTerritoryParent(country.code, territoryParents);
   const insets = useSafeAreaInsets();
   const [pendingStatus, setPendingStatus] = useState<CountryStatus | null>(null);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -100,6 +105,7 @@ export function CountryInfoSheet({
         />
         <ScrollView
           accessibilityViewIsModal
+          keyboardShouldPersistTaps="handled"
           contentContainerStyle={[styles.sheetContent, { paddingBottom: Math.max(insets.bottom + 16, 24) }]}
           style={[
             styles.sheet,
@@ -115,6 +121,11 @@ export function CountryInfoSheet({
               <Text style={[styles.continentText, { color: theme.colors.textMuted }]}>
                 {country.continent}
               </Text>
+              {disputedTerritoryOptions[country.code] ? (
+                <Text style={[styles.continentText, { color: theme.colors.textMuted }]}>
+                  {countedAs === country.code ? "Counts separately" : `Counts as ${countriesByCode[countedAs].name}`}
+                </Text>
+              ) : null}
             </View>
             <View style={styles.headerActions}>
               <View style={[styles.badge, { backgroundColor: badgeBackgroundColor }]}>
@@ -196,6 +207,8 @@ export function CountryInfoSheet({
               );
             })}
           </View>
+
+          <VisitDates code={country.code} />
 
           {regionCounts.total > 0 ? (
             <View

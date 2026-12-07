@@ -1,4 +1,6 @@
 import { countries } from "../data/countries";
+import { mergeVisitDates, parseVisitDates, type VisitDates } from "./visitDates";
+import type { TravelHistory } from "../storage/countryStatusData";
 import type { CountryStatusMap } from "../theme/types";
 
 export const GEOSTATS_PAYLOAD_FORMAT = "geostats-world-traveler";
@@ -10,6 +12,7 @@ export interface GeostatsSyncConfig {
   feedUrl: string;
   token: string;
   lastRevision: string | null;
+  lastHomeCountry?: string | null;
   lastCheckedAt: string | null;
   lastSyncedAt: string | null;
   lastAddedCount: number;
@@ -21,6 +24,7 @@ export interface GeostatsVisitedCountriesPayload {
   version: typeof GEOSTATS_PAYLOAD_VERSION;
   revision: string;
   countries: string[];
+  visitDates?: VisitDates;
   generatedAt: string | null;
 }
 
@@ -59,8 +63,14 @@ export type GeostatsFetchResult =
       status: "updated";
       revision: string;
       countries: string[];
+      visitDates?: VisitDates;
       generatedAt: string | null;
     };
+
+export interface GeostatsMergeSummary {
+  addedCodes: string[];
+  addedVisitDates: number;
+}
 
 export type GeostatsSyncRunResult =
   | {
@@ -71,6 +81,7 @@ export type GeostatsSyncRunResult =
   | {
       status: "updated";
       addedCodes: string[];
+      addedVisitDates?: number;
       config: GeostatsSyncConfig;
     }
   | {
@@ -209,12 +220,20 @@ export function parseGeostatsDeepLink(deepLinkUrl: string): { feedUrl: string; t
   }
 }
 
-export function buildGeostatsRequestUrl(feedUrl: string, lastRevision: string | null): string {
+export function buildGeostatsRequestUrl(
+  feedUrl: string, lastRevision: string | null, homeCountry?: string | null,
+): string {
   const validUrl = validateGeostatsFeedUrl(feedUrl);
   const parsed = new URL(validUrl);
   const revision = normalizeRevisionTag(lastRevision);
   if (revision) {
     parsed.searchParams.set("sinceRevision", revision);
+  }
+  if (homeCountry !== undefined) {
+    parsed.searchParams.set("includeVisitDates", "1");
+  }
+  if (homeCountry) {
+    parsed.searchParams.set("excludeVisitDatesFor", homeCountry);
   }
   return parsed.toString();
 }
@@ -247,6 +266,9 @@ export function parseGeostatsPayload(data: unknown): GeostatsVisitedCountriesPay
     version: GEOSTATS_PAYLOAD_VERSION,
     revision,
     countries: data.countries,
+    ...(data.visitDates !== undefined && { visitDates: Object.fromEntries(
+      Object.entries(parseVisitDates(data.visitDates)).filter(([code]) => SUPPORTED_COUNTRY_CODES.has(code)),
+    ) }),
     generatedAt: typeof data.generatedAt === "string" ? data.generatedAt : null,
   };
 }
@@ -287,7 +309,38 @@ export function mergeGeostatsVisitedCountries(
   };
 }
 
+export function mergeGeostatsHistory(
+  current: TravelHistory,
+  codes: readonly string[],
+  dates: VisitDates,
+) {
+  const includedCodes = codes.filter((code) => code.trim().toUpperCase() !== current.homeCountry);
+  const { nextStatuses, addedCodes } = mergeGeostatsVisitedCountries(current.statuses, includedCodes);
+  const currentDates = current.visitDates ?? {};
+  const newDates: VisitDates = {};
+  let addedVisitDates = 0;
+  for (const [code, countryDates] of Object.entries(dates)) {
+    if (nextStatuses[code] !== "visited" || code === current.homeCountry) {
+      continue;
+    }
+    const blockedDates = new Set([...(currentDates[code] ?? []), ...(current.ignoredVisitDates?.[code] ?? [])]);
+    const additions = (countryDates ?? []).filter((date) => !blockedDates.has(date));
+    if (additions.length > 0) {
+      newDates[code] = additions;
+      addedVisitDates += additions.length;
+    }
+  }
+
+  return {
+    nextStatuses,
+    visitDates: addedVisitDates > 0 ? mergeVisitDates(currentDates, newDates) : current.visitDates,
+    addedCodes,
+    addedVisitDates,
+  };
+}
+
 export interface FetchGeostatsOptions {
+  homeCountry?: string | null;
   feedUrl: string;
   token: string;
   lastRevision: string | null;
@@ -300,13 +353,14 @@ export async function fetchGeostatsVisitedCountries({
   feedUrl,
   token,
   lastRevision,
+  homeCountry,
   fetchImpl = fetch,
   signal,
   timeoutMs = DEFAULT_GEOSTATS_TIMEOUT_MS,
 }: FetchGeostatsOptions): Promise<GeostatsFetchResult> {
   const validToken = validateGeostatsToken(token);
   const revision = normalizeRevisionTag(lastRevision);
-  const requestUrl = buildGeostatsRequestUrl(feedUrl, revision);
+  const requestUrl = buildGeostatsRequestUrl(feedUrl, revision, homeCountry);
 
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -403,6 +457,7 @@ export async function fetchGeostatsVisitedCountries({
       status: "updated",
       revision: payload.revision,
       countries: payload.countries,
+      ...(payload.visitDates && { visitDates: payload.visitDates }),
       generatedAt: payload.generatedAt,
     };
   } finally {
@@ -417,7 +472,8 @@ export async function fetchGeostatsVisitedCountries({
 
 export interface SyncGeostatsOptions {
   config: GeostatsSyncConfig;
-  mergeVisitedCountries: (codes: readonly string[]) => Promise<string[]>;
+  homeCountry?: string | null;
+  mergeVisitedCountries: (codes: readonly string[], visitDates?: VisitDates) => Promise<GeostatsMergeSummary | string[]>;
   saveConfig: (config: GeostatsSyncConfig) => Promise<void>;
   fetchImpl?: typeof fetch;
   now?: () => Date;
@@ -427,6 +483,7 @@ export interface SyncGeostatsOptions {
 
 export async function syncGeostatsCountries({
   config,
+  homeCountry,
   mergeVisitedCountries,
   saveConfig,
   fetchImpl = fetch,
@@ -440,7 +497,8 @@ export async function syncGeostatsCountries({
     const fetchResult = await fetchGeostatsVisitedCountries({
       feedUrl: config.feedUrl,
       token: config.token,
-      lastRevision: config.lastRevision,
+      homeCountry,
+      lastRevision: config.lastHomeCountry === homeCountry ? config.lastRevision : null,
       fetchImpl,
       signal,
       timeoutMs,
@@ -463,10 +521,14 @@ export async function syncGeostatsCountries({
       };
     }
 
-    const addedCodes = await mergeVisitedCountries(fetchResult.countries);
+    const merged = fetchResult.visitDates
+      ? await mergeVisitedCountries(fetchResult.countries, fetchResult.visitDates)
+      : await mergeVisitedCountries(fetchResult.countries);
+    const addedCodes = Array.isArray(merged) ? merged : merged.addedCodes;
     const nextConfig: GeostatsSyncConfig = {
       ...config,
       lastRevision: fetchResult.revision,
+      ...(homeCountry !== undefined && { lastHomeCountry: homeCountry }),
       lastCheckedAt: checkedAt,
       lastSyncedAt: checkedAt,
       lastAddedCount: addedCodes.length,
@@ -477,6 +539,7 @@ export async function syncGeostatsCountries({
     return {
       status: "updated",
       addedCodes,
+      ...(!Array.isArray(merged) && merged.addedVisitDates > 0 && { addedVisitDates: merged.addedVisitDates }),
       config: nextConfig,
     };
   } catch (error) {

@@ -10,7 +10,7 @@ import {
   View,
 } from "react-native";
 
-import { countries } from "../data/countries";
+import { countries, type CountryRecord } from "../data/countries";
 import type { ContinentKey } from "../data/continents";
 import { getCountryDivisionLabel } from "../data/regions";
 import { useThemePreference } from "../hooks/useThemePreference";
@@ -29,6 +29,7 @@ const filters: { label: string; value: CountryListFilter }[] = [
 ];
 
 interface CountryListProps {
+  catalog?: CountryRecord[];
   continent?: ContinentKey;
   initialFilter?: CountryListFilter;
   onBack?: () => void;
@@ -38,6 +39,7 @@ interface CountryListProps {
 }
 
 export function CountryList({
+  catalog = countries,
   continent,
   initialFilter = "all",
   onBack,
@@ -51,7 +53,7 @@ export function CountryList({
   const [filter, setFilter] = useState(initialFilter);
   const search = normalizeCountrySearch(query);
   const results = useMemo(() => {
-    const matches = countries.flatMap((country) => {
+    const matches = catalog.flatMap((country) => {
       const status = statuses[country.code] ?? "unmarked";
       if ((continent && country.continent !== continent) || (filter !== "all" && filter !== status)) {
         return [];
@@ -64,7 +66,7 @@ export function CountryList({
       return [{ country, rank, matchedRegion }];
     });
     return matches.sort((left, right) => left.rank - right.rank);
-  }, [continent, filter, search, statuses]);
+  }, [catalog, continent, filter, search, statuses]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -80,7 +82,7 @@ export function CountryList({
           </Pressable>
         ) : null}
         <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-          {continent ?? "Countries"}
+          {continent ?? "Countries and territories"}
         </Text>
       </View>
 

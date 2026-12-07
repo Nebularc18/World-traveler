@@ -6,13 +6,15 @@ World Traveler is an Expo React Native app for tracking where you have been and 
 
 - Interactive MapLibre world map on iOS and Android with pinch zoom, pan, a status legend, and a reset button.
 - Searchable country list with common name aliases and status filters on mobile and web.
-- Country status tracking for `visited`, `wishlist`, and `unmarked`.
+- Visited and wishlist statuses for countries and territories, with optional repeat visit dates.
+- Geostats imports for visited destinations and find dates, with an optional home country to exclude.
+- Personal counting preferences for disputed territories.
 - Local persistence with AsyncStorage on mobile and IndexedDB on web, with updates shared across browser tabs.
 - Travel history backup and restore from Settings.
 - Travel stats with country lists for visited, wishlist, and continent totals.
 - Light, dark, and system theme preferences.
 - Expo Router tab navigation.
-- Generated local world map data for UN member and observer states, plus Antarctica.
+- Generated local map data for countries, territories, and administrative regions.
 
 ## Tech Stack
 
@@ -109,7 +111,9 @@ Runs Expo Doctor.
 
 The generator uses `world-countries`, `world-atlas`, and `topojson-client` to write the country catalog to `data/countries.ts` and the native map geometry to `data/worldMap.ts`. Both files use the same set of tracked countries.
 
-The generated dataset tracks the 193 United Nations Member States plus the Holy See/Vatican City and the State of Palestine observer states, with Antarctica kept as an app-specific map entry. All tracked entries use real polygon geometry from `world-atlas`.
+The country catalog covers UN member and observer states, Antarctica, and selected territories. The extra territory catalog and default counting choices live in `data/territoryOptions.json`. Counting preferences affect travel statistics while map shapes and saved visit locations follow the geographic data.
+
+The generator uses `world-atlas` polygons where available. `data/territoryTopology.json` contains selected and simplified polygons from the [Natural Earth 5.1.2 map units and disputed areas layers](https://github.com/nvkelso/natural-earth-vector/tree/v5.1.2/geojson).
 
 ## Project Structure
 

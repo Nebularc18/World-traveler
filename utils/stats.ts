@@ -2,6 +2,7 @@ import { CONTINENT_ORDER } from "../data/continents";
 import type { CountryRecord } from "../data/countries";
 import { getCountryDivisionLabel, regions } from "../data/regions";
 import type { CountryStatusMap, RegionStatusMap } from "../theme/types";
+import { projectTerritoryCounts } from "./territoryCounting";
 import { countCountryRegions } from "./regionStatusChange";
 
 export interface ContinentBreakdown {
@@ -44,6 +45,7 @@ export function calculateTravelStats(
   countries: CountryRecord[],
   statuses: CountryStatusMap,
   regionStatuses: RegionStatusMap = {},
+  territoryParents: Readonly<Record<string, string>> = {},
 ): TravelStats {
   const breakdown: ContinentBreakdown[] = CONTINENT_ORDER.map((continent) => ({
     continent,
@@ -63,11 +65,12 @@ export function calculateTravelStats(
   let wishlistedRegionCount = 0;
   const countriesWithVisitedRegions: CountryRegionProgress[] = [];
 
-  for (const country of countries) {
+  const counted = projectTerritoryCounts(countries, statuses, territoryParents);
+  for (const country of counted.countries) {
     const continentStats = breakdown[continentIndex[country.continent]];
     continentStats.totalCountries += 1;
 
-    const status = statuses[country.code];
+    const status = counted.statuses[country.code];
 
     if (status === "visited") {
       visitedCount += 1;
@@ -78,7 +81,9 @@ export function calculateTravelStats(
       wishlistedCount += 1;
       continentStats.wishlistedCount += 1;
     }
+  }
 
+  for (const country of countries) {
     const counts = countCountryRegions(regionStatuses, country.code);
     visitedRegionCount += counts.visited;
     wishlistedRegionCount += counts.wishlisted;
@@ -106,7 +111,7 @@ export function calculateTravelStats(
       left.name.localeCompare(right.name),
   );
 
-  const totalCountries = countries.length;
+  const totalCountries = counted.countries.length;
   const totalContinents = breakdown.length;
   const visitedContinentCount = breakdown.filter((item) => item.visitedCount > 0).length;
   const wishlistedContinentCount = breakdown.filter((item) => item.wishlistedCount > 0).length;

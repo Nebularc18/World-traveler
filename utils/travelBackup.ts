@@ -1,3 +1,5 @@
+import { disputedTerritoryOptions } from "./territoryCounting";
+import { isVisitDate, parseVisitDates } from "./visitDates";
 import { countries } from "../data/countries";
 import { regionsByCode } from "../data/regions";
 import type { TravelHistory } from "../storage/countryStatusData";
@@ -6,6 +8,7 @@ import type { CountryStatusMap, RegionStatusMap } from "../theme/types";
 const FORMAT = "world-traveler";
 const VERSION_1 = 1;
 const VERSION_2 = 2;
+const VERSION_3 = 3;
 const countryCodes = new Set(countries.map(({ code }) => code));
 export const MAX_BACKUP_BYTES = 512 * 1024;
 
@@ -50,6 +53,23 @@ export function serializeTravelBackup(
       .sort(([left], [right]) => left.localeCompare(right)),
   );
 
+  if (isHistoryObject) {
+    const { visitDates, ignoredVisitDates, homeCountry, territoryParents } = statusesOrHistory;
+    if (Object.keys(visitDates ?? {}).length > 0 || Object.keys(ignoredVisitDates ?? {}).length > 0 ||
+      homeCountry || Object.keys(territoryParents ?? {}).length > 0) {
+      return `${JSON.stringify({
+        format: FORMAT,
+        version: VERSION_3,
+        statuses: trackedStatuses,
+        regionStatuses: trackedRegions,
+        visitDates,
+        ignoredVisitDates,
+        homeCountry,
+        territoryParents,
+      }, null, 2)}\n`;
+    }
+  }
+
   if (Object.keys(trackedRegions).length === 0) {
     return `${JSON.stringify({ format: FORMAT, version: VERSION_1, statuses: trackedStatuses }, null, 2)}\n`;
   }
@@ -71,7 +91,7 @@ export function parseTravelBackupHistory(content: string): TravelHistory {
   if (!isRecord(value) || value.format !== FORMAT) {
     throw new InvalidBackupError("Choose a backup exported from World Traveler.");
   }
-  if (value.version !== VERSION_1 && value.version !== VERSION_2) {
+  if (value.version !== VERSION_1 && value.version !== VERSION_2 && value.version !== VERSION_3) {
     throw new InvalidBackupError("This version of World Traveler cannot read that backup.");
   }
   if (!isRecord(value.statuses)) {
@@ -87,7 +107,7 @@ export function parseTravelBackupHistory(content: string): TravelHistory {
   }
 
   const regionStatuses: RegionStatusMap = {};
-  if (value.version === VERSION_2) {
+  if (value.version >= VERSION_2) {
     if (value.regionStatuses !== undefined) {
       if (!isRecord(value.regionStatuses)) {
         throw new InvalidBackupError("The backup has an invalid regions section.");
@@ -101,7 +121,39 @@ export function parseTravelBackupHistory(content: string): TravelHistory {
     }
   }
 
-  return { statuses, regionStatuses };
+  if (value.version < VERSION_3) {
+    return { statuses, regionStatuses };
+  }
+
+  const { homeCountry, territoryParents } = value;
+  if (homeCountry !== undefined && (typeof homeCountry !== "string" || !countryCodes.has(homeCountry))) {
+    throw new InvalidBackupError("The backup contains an invalid home country.");
+  }
+  if (territoryParents !== undefined && (!isRecord(territoryParents) ||
+    Object.entries(territoryParents).some(([code, parent]) => {
+      const options = disputedTerritoryOptions[code];
+      return !options || typeof parent !== "string" || (parent !== code && !options.choices.includes(parent));
+    }))) {
+    throw new InvalidBackupError("The backup contains an invalid territory preference.");
+  }
+
+  return {
+    statuses,
+    regionStatuses,
+    ...(value.visitDates !== undefined && { visitDates: readBackupDates(value.visitDates) }),
+    ...(value.ignoredVisitDates !== undefined && { ignoredVisitDates: readBackupDates(value.ignoredVisitDates) }),
+    ...(homeCountry && { homeCountry }),
+    ...(territoryParents && { territoryParents: territoryParents as Record<string, string> }),
+  };
+}
+
+function readBackupDates(value: unknown) {
+  if (!isRecord(value) || Object.entries(value).some(
+    ([code, dates]) => !countryCodes.has(code) || !Array.isArray(dates) || !dates.every(isVisitDate),
+  )) {
+    throw new InvalidBackupError("The backup contains invalid visit dates.");
+  }
+  return parseVisitDates(value);
 }
 
 export function parseTravelBackup(content: string): CountryStatusMap {

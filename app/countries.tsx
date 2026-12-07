@@ -1,11 +1,13 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Keyboard, Platform, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { CountryInfoSheet } from "../components/CountryInfoSheet";
 import { CountryList } from "../components/CountryList";
 import { CountryStatusLoadState } from "../components/CountryStatusLoadState";
+import { countries } from "../data/countries";
+import { projectTerritoryCounts } from "../utils/territoryCounting";
 import { CONTINENT_ORDER } from "../data/continents";
 import { hasRegionPolygons } from "../data/regionMap";
 import { useCountryStatuses } from "../hooks/useCountryStatuses";
@@ -14,13 +16,16 @@ import { getCountryByCode } from "../utils/countryHelpers";
 
 export default function CountriesScreen() {
   const router = useRouter();
-  const { continent, filter } = useLocalSearchParams();
+  const { continent, filter, counted } = useLocalSearchParams();
   const selectedContinent = CONTINENT_ORDER.find((item) => item === continent);
   const initialFilter = filter === "visited" || filter === "wishlisted" || filter === "unmarked" ? filter : "all";
   const { isHydrated, theme } = useThemePreference();
-  const { loadState, statuses, regionStatuses, setCountryStatus } = useCountryStatuses();
+  const { loadState, statuses, regionStatuses, territoryParents, setCountryStatus } = useCountryStatuses();
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const selectedCountry = getCountryByCode(selectedCode);
+  const countedTravel = useMemo(() => counted === "1"
+    ? projectTerritoryCounts(countries, statuses, territoryParents)
+    : { countries, statuses }, [counted, statuses, territoryParents]);
 
   function goBack() {
     Keyboard.dismiss();
@@ -38,12 +43,13 @@ export default function CountriesScreen() {
       ) : (
         <CountryList
           key={JSON.stringify([selectedContinent, initialFilter])}
+          catalog={countedTravel.countries}
           continent={selectedContinent}
           initialFilter={initialFilter}
           onBack={goBack}
           onCountryPress={setSelectedCode}
           regionStatuses={regionStatuses}
-          statuses={statuses}
+          statuses={countedTravel.statuses}
         />
       )}
       {loadState === "ready" && selectedCountry ? (

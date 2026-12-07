@@ -144,6 +144,7 @@ const CountrySourceLayers = memo(function CountrySourceLayers({
       <Layer
         filter={fillFilter}
         id={COUNTRY_FILL_LAYER_ID}
+        layout={{ "fill-sort-key": ["case", ["==", ["get", "territory"], true], 1, 0] }}
         paint={{
           "fill-color": fillColor,
           "fill-opacity": dimmed ? 0.42 : 1,
