@@ -1,4 +1,4 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import {
   Camera,
   GeoJSONSource,
@@ -18,9 +18,13 @@ import type { FeatureCollection, Geometry } from "geojson";
 import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { type NativeSyntheticEvent, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { countriesByCode } from "../data/countries";
 import { getCountryRegionsGeoJson, type RegionFeatureProperties } from "../data/regionMap";
 import { WORLD_MAP_GEOJSON } from "../data/worldMap";
+import {
+  WORLD_COUNTRY_BOUNDS,
+  WORLD_COUNTRY_LABEL_POINTS,
+  type PrecomputedMapLabelPoint,
+} from "../data/worldMapMeta";
 import { useThemePreference } from "../hooks/useThemePreference";
 import type { CountryStatusMap, RegionStatusMap, StoredCountryStatus } from "../theme/types";
 import { getCountryMapBounds, getGeometryLabelPoint } from "../utils/countryMapBounds";
@@ -60,28 +64,75 @@ const REGION_STROKE_LAYER_ID = "region-strokes";
 const COUNTRY_LABEL_MIN_ZOOM = 1.8;
 const REGION_LABEL_MIN_ZOOM = 2.2;
 const MAX_VISIBLE_LABELS = 24;
+const COUNTRY_HITBOX = { top: 12, right: 12, bottom: 12, left: 12 } as const;
+const REGION_HITBOX = { top: 10, right: 10, bottom: 10, left: 10 } as const;
+const INITIAL_VIEW_STATE = {
+  bounds: WORLD_BOUNDS,
+  padding: { top: 24, right: 16, bottom: 24, left: 16 },
+};
+const COUNTRY_FILL_LAYOUT = {
+  "fill-sort-key": ["case", ["==", ["get", "territory"], true], 1, 0],
+} as const;
+const DARK_COUNTRY_LINE_WIDTH: DataDrivenPropertyValueSpecification<number> = [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  0,
+  0.5,
+  3,
+  1,
+  6,
+  1.65,
+];
+const LIGHT_COUNTRY_LINE_WIDTH: DataDrivenPropertyValueSpecification<number> = [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  0,
+  0.35,
+  3,
+  0.8,
+  6,
+  1.4,
+];
+const REGION_LINE_WIDTH: DataDrivenPropertyValueSpecification<number> = [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  2,
+  0.75,
+  5,
+  1.4,
+  8,
+  2.2,
+];
+const SELECTED_LINE_WIDTH: DataDrivenPropertyValueSpecification<number> = [
+  "interpolate",
+  ["linear"],
+  ["zoom"],
+  0,
+  1.2,
+  3,
+  2.4,
+  6,
+  4,
+];
+const EMPTY_LABELS: readonly PrecomputedMapLabelPoint[] = [];
+const REGION_LABEL_POINTS_CACHE = new Map<string, MapLabelPoint[]>();
 
-interface MapLabelPoint {
-  code: string;
-  name: string;
-  lngLat: [number, number];
-  priority: number;
-}
+type MapLabelPoint = PrecomputedMapLabelPoint;
 
-const COUNTRY_LABEL_POINTS: MapLabelPoint[] = WORLD_MAP_GEOJSON.features
-  .flatMap((feature) => {
-    const lngLat = getGeometryLabelPoint(feature.properties.code, feature.geometry);
-    if (!lngLat) {
-      return [];
+function labelsEqual(left: readonly MapLabelPoint[], right: readonly MapLabelPoint[]): boolean {
+  if (left.length !== right.length) {
+    return false;
+  }
+  for (let i = 0; i < left.length; i += 1) {
+    if (left[i].code !== right[i].code) {
+      return false;
     }
-    return [{
-      code: feature.properties.code,
-      name: feature.properties.name,
-      lngLat,
-      priority: countriesByCode[feature.properties.code]?.area ?? 0,
-    }];
-  })
-  .sort((left, right) => right.priority - left.priority);
+  }
+  return true;
+}
 
 function selectVisibleLabels(
   candidates: readonly MapLabelPoint[],
@@ -219,11 +270,26 @@ const CountrySourceLayers = memo(function CountrySourceLayers({
     () => (hiddenCountryCode ? ["!=", ["get", "code"], hiddenCountryCode] : undefined),
     [hiddenCountryCode],
   );
+  const fillPaint = useMemo(
+    () => ({
+      "fill-color": fillColor,
+      "fill-opacity": dimmed ? 0.42 : 1,
+    }),
+    [dimmed, fillColor],
+  );
+  const strokePaint = useMemo(
+    () => ({
+      "line-color": mapStrokeColor,
+      "line-opacity": dimmed ? 0.35 : isDark ? 0.9 : 0.62,
+      "line-width": isDark ? DARK_COUNTRY_LINE_WIDTH : LIGHT_COUNTRY_LINE_WIDTH,
+    }),
+    [dimmed, isDark, mapStrokeColor],
+  );
 
   return (
     <GeoJSONSource
       data={WORLD_MAP_GEOJSON}
-      hitbox={{ top: 12, right: 12, bottom: 12, left: 12 }}
+      hitbox={COUNTRY_HITBOX}
       id={SOURCE_ID}
       onPress={onPress}
       tolerance={0.15}
@@ -231,23 +297,14 @@ const CountrySourceLayers = memo(function CountrySourceLayers({
       <Layer
         filter={fillFilter}
         id={COUNTRY_FILL_LAYER_ID}
-        layout={{ "fill-sort-key": ["case", ["==", ["get", "territory"], true], 1, 0] }}
-        paint={{
-          "fill-color": fillColor,
-          "fill-opacity": dimmed ? 0.42 : 1,
-        }}
+        layout={COUNTRY_FILL_LAYOUT as never}
+        paint={fillPaint}
         source={SOURCE_ID}
         type="fill"
       />
       <Layer
         id={COUNTRY_STROKE_LAYER_ID}
-        paint={{
-          "line-color": mapStrokeColor,
-          "line-opacity": dimmed ? 0.35 : isDark ? 0.9 : 0.62,
-          "line-width": isDark
-            ? ["interpolate", ["linear"], ["zoom"], 0, 0.5, 3, 1, 6, 1.65]
-            : ["interpolate", ["linear"], ["zoom"], 0, 0.35, 3, 0.8, 6, 1.4],
-        }}
+        paint={strokePaint}
         source={SOURCE_ID}
         type="line"
       />
@@ -270,34 +327,76 @@ const RegionSourceLayers = memo(function RegionSourceLayers({
   isDark,
   onPress,
 }: RegionSourceLayersProps) {
+  const fillPaint = useMemo(
+    () => ({
+      "fill-color": fillColor,
+      "fill-opacity": 1,
+    }),
+    [fillColor],
+  );
+  const strokePaint = useMemo(
+    () => ({
+      "line-color": strokeColor,
+      "line-opacity": isDark ? 0.95 : 0.8,
+      "line-width": REGION_LINE_WIDTH,
+    }),
+    [isDark, strokeColor],
+  );
+
   return (
     <GeoJSONSource
       data={data}
-      hitbox={{ top: 10, right: 10, bottom: 10, left: 10 }}
+      hitbox={REGION_HITBOX}
       id={REGION_SOURCE_ID}
       onPress={onPress}
       tolerance={0.1}
     >
       <Layer
         id={REGION_FILL_LAYER_ID}
-        paint={{
-          "fill-color": fillColor,
-          "fill-opacity": 1,
-        }}
+        paint={fillPaint}
         source={REGION_SOURCE_ID}
         type="fill"
       />
       <Layer
         id={REGION_STROKE_LAYER_ID}
-        paint={{
-          "line-color": strokeColor,
-          "line-opacity": isDark ? 0.95 : 0.8,
-          "line-width": ["interpolate", ["linear"], ["zoom"], 2, 0.75, 5, 1.4, 8, 2.2],
-        }}
+        paint={strokePaint}
         source={REGION_SOURCE_ID}
         type="line"
       />
     </GeoJSONSource>
+  );
+});
+
+interface MapLabelMarkerProps {
+  label: MapLabelPoint;
+  backgroundColor: string;
+  borderColor: string;
+  textColor: string;
+  onPress: (code: string) => void;
+}
+
+const MapLabelMarker = memo(function MapLabelMarker({
+  label,
+  backgroundColor,
+  borderColor,
+  textColor,
+  onPress,
+}: MapLabelMarkerProps) {
+  const handlePress = useCallback(() => {
+    onPress(label.code);
+  }, [label.code, onPress]);
+
+  return (
+    <Marker id={`label-${label.code}`} lngLat={label.lngLat} onPress={handlePress}>
+      <View
+        pointerEvents="none"
+        style={[styles.mapLabelPill, { backgroundColor, borderColor }]}
+      >
+        <Text numberOfLines={1} style={[styles.mapLabelText, { color: textColor }]}>
+          {label.name}
+        </Text>
+      </View>
+    </Marker>
   );
 });
 
@@ -322,7 +421,8 @@ function WorldMapComponent(
   const cameraRef = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
   const [isMapReady, setIsMapReady] = useState(false);
-  const [viewport, setViewport] = useState<{ zoom: number; bounds: LngLatBounds } | null>(null);
+  const [visibleLabels, setVisibleLabels] = useState<readonly MapLabelPoint[]>(EMPTY_LABELS);
+  const latestViewportRef = useRef<{ zoom: number; bounds: LngLatBounds } | null>(null);
 
   const effectiveFocusCode = activeRegionCountryCode ?? focusTarget?.code ?? null;
 
@@ -330,8 +430,7 @@ function WorldMapComponent(
     if (!isMapReady || !effectiveFocusCode) {
       return;
     }
-    const feature = WORLD_MAP_GEOJSON.features.find(({ properties }) => properties.code === effectiveFocusCode);
-    const bounds = feature && getCountryMapBounds(effectiveFocusCode, feature.geometry);
+    const bounds = WORLD_COUNTRY_BOUNDS[effectiveFocusCode];
     if (bounds) {
       cameraRef.current?.fitBounds(bounds, {
         duration: 450,
@@ -373,44 +472,85 @@ function WorldMapComponent(
   );
 
   const activeRegionLabelPoints = useMemo<MapLabelPoint[]>(() => {
-    if (!activeRegionGeoJson) {
+    if (!activeRegionCountryCode || !activeRegionGeoJson) {
       return [];
     }
-    return activeRegionGeoJson.features.flatMap((feature) => {
-      const lngLat = getGeometryLabelPoint(feature.properties.code, feature.geometry);
-      if (!lngLat) {
-        return [];
-      }
-      const bounds = getCountryMapBounds(feature.properties.code, feature.geometry);
-      const priority = bounds ? Math.abs((bounds[2] - bounds[0]) * (bounds[3] - bounds[1])) : 0;
-      return [{ code: feature.properties.code, name: feature.properties.name, lngLat, priority }];
-    }).sort((left, right) => right.priority - left.priority);
-  }, [activeRegionGeoJson]);
+    const cached = REGION_LABEL_POINTS_CACHE.get(activeRegionCountryCode);
+    if (cached) {
+      return cached;
+    }
+    const points = activeRegionGeoJson.features
+      .flatMap((feature) => {
+        const lngLat = getGeometryLabelPoint(feature.properties.code, feature.geometry);
+        if (!lngLat) {
+          return [];
+        }
+        const bounds = getCountryMapBounds(feature.properties.code, feature.geometry);
+        const priority = bounds ? Math.abs((bounds[2] - bounds[0]) * (bounds[3] - bounds[1])) : 0;
+        return [{ code: feature.properties.code, name: feature.properties.name, lngLat, priority }];
+      })
+      .sort((left, right) => right.priority - left.priority);
+    REGION_LABEL_POINTS_CACHE.set(activeRegionCountryCode, points);
+    return points;
+  }, [activeRegionCountryCode, activeRegionGeoJson]);
 
-  const visibleLabels = useMemo(() => {
-    if (!viewport) {
-      return [];
-    }
-    if (activeRegionGeoJson) {
-      if (viewport.zoom < REGION_LABEL_MIN_ZOOM) {
-        return [];
+  const computeVisibleLabels = useCallback(
+    (vp: { zoom: number; bounds: LngLatBounds } | null): readonly MapLabelPoint[] => {
+      if (!vp) {
+        return EMPTY_LABELS;
       }
-      return selectVisibleLabels(activeRegionLabelPoints, viewport.bounds, viewport.zoom);
-    }
-    if (viewport.zoom < COUNTRY_LABEL_MIN_ZOOM) {
-      return [];
-    }
-    return selectVisibleLabels(COUNTRY_LABEL_POINTS, viewport.bounds, viewport.zoom);
-  }, [activeRegionGeoJson, activeRegionLabelPoints, viewport]);
+      if (activeRegionGeoJson) {
+        if (vp.zoom < REGION_LABEL_MIN_ZOOM) {
+          return EMPTY_LABELS;
+        }
+        return selectVisibleLabels(activeRegionLabelPoints, vp.bounds, vp.zoom);
+      }
+      if (vp.zoom < COUNTRY_LABEL_MIN_ZOOM) {
+        return EMPTY_LABELS;
+      }
+      return selectVisibleLabels(WORLD_COUNTRY_LABEL_POINTS, vp.bounds, vp.zoom);
+    },
+    [activeRegionGeoJson, activeRegionLabelPoints],
+  );
 
-  const handleRegionDidChange = useCallback((event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
-    const { zoom, bounds } = event.nativeEvent;
-    if (zoom < COUNTRY_LABEL_MIN_ZOOM) {
-      setViewport((current) => (current === null ? null : null));
-      return;
-    }
-    setViewport({ zoom, bounds });
+  useEffect(() => {
+    const next = computeVisibleLabels(latestViewportRef.current);
+    setVisibleLabels((current) => (labelsEqual(current, next) ? current : next));
+  }, [computeVisibleLabels]);
+
+  const handleRegionDidChange = useCallback(
+    (event: NativeSyntheticEvent<ViewStateChangeEvent>) => {
+      const { zoom, bounds } = event.nativeEvent;
+      const vp = zoom < COUNTRY_LABEL_MIN_ZOOM ? null : { zoom, bounds };
+      latestViewportRef.current = vp;
+      const next = computeVisibleLabels(vp);
+      setVisibleLabels((current) => (labelsEqual(current, next) ? current : next));
+    },
+    [computeVisibleLabels],
+  );
+
+  const handleDidFinishLoadingMap = useCallback(() => {
+    setIsMapReady(true);
   }, []);
+
+  const handleLabelPress = useCallback(
+    (code: string) => {
+      if (activeRegionGeoJson) {
+        onRegionPress?.(code);
+      } else {
+        onCountryPress(code);
+      }
+    },
+    [activeRegionGeoJson, onCountryPress, onRegionPress],
+  );
+
+  const selectedPaint = useMemo(
+    () => ({
+      "line-color": theme.colors.mapSelection,
+      "line-width": SELECTED_LINE_WIDTH,
+    }),
+    [theme.colors.mapSelection],
+  );
 
   const activeCountryRegionStatuses = useMemo(() => {
     if (!activeRegionCountryCode || !regionStatuses || !activeRegionGeoJson) {
@@ -528,7 +668,7 @@ function WorldMapComponent(
         dragPan
         logo={false}
         mapStyle={mapStyle}
-        onDidFinishLoadingMap={() => setIsMapReady(true)}
+        onDidFinishLoadingMap={handleDidFinishLoadingMap}
         onRegionDidChange={handleRegionDidChange}
         ref={mapRef}
         scaleBar={false}
@@ -538,15 +678,7 @@ function WorldMapComponent(
         touchZoom
       >
         <Camera
-          initialViewState={{
-            bounds: WORLD_BOUNDS,
-            padding: {
-              top: 24,
-              right: 16,
-              bottom: 24,
-              left: 16,
-            },
-          }}
+          initialViewState={INITIAL_VIEW_STATE}
           maxZoom={MAX_ZOOM}
           minZoom={MIN_ZOOM}
           ref={cameraRef}
@@ -569,42 +701,20 @@ function WorldMapComponent(
           />
         ) : null}
         {visibleLabels.map((label) => (
-          <Marker
-            id={`label-${label.code}`}
+          <MapLabelMarker
+            backgroundColor={theme.isDark ? "rgba(16, 26, 36, 0.78)" : "rgba(251, 248, 241, 0.82)"}
+            borderColor={theme.isDark ? "rgba(214, 229, 239, 0.25)" : "rgba(122, 134, 143, 0.3)"}
             key={label.code}
-            lngLat={label.lngLat}
-            onPress={() => {
-              if (activeRegionGeoJson) {
-                onRegionPress?.(label.code);
-              } else {
-                onCountryPress(label.code);
-              }
-            }}
-          >
-            <View
-              pointerEvents="none"
-              style={[
-                styles.mapLabelPill,
-                {
-                  backgroundColor: theme.isDark ? "rgba(16, 26, 36, 0.78)" : "rgba(251, 248, 241, 0.82)",
-                  borderColor: theme.isDark ? "rgba(214, 229, 239, 0.25)" : "rgba(122, 134, 143, 0.3)",
-                },
-              ]}
-            >
-              <Text numberOfLines={1} style={[styles.mapLabelText, { color: theme.colors.text }]}>
-                {label.name}
-              </Text>
-            </View>
-          </Marker>
+            label={label}
+            onPress={handleLabelPress}
+            textColor={theme.colors.text}
+          />
         ))}
         {selectedFilter ? (
           <Layer
             filter={selectedFilter}
             id={SELECTED_COUNTRY_LAYER_ID}
-            paint={{
-              "line-color": theme.colors.mapSelection,
-              "line-width": ["interpolate", ["linear"], ["zoom"], 0, 1.2, 3, 2.4, 6, 4],
-            }}
+            paint={selectedPaint}
             source={SOURCE_ID}
             type="line"
           />

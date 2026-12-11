@@ -1,10 +1,10 @@
 import { CONTINENT_ORDER } from "../data/continents";
 import type { CountryRecord } from "../data/countries";
-import { getCountryDivisionLabel, regions } from "../data/regions";
+import { getCountryDivisionLabel, getRegionsForCountry, TOTAL_REGIONS_COUNT } from "../data/regions";
 import type { CountryStatusMap, RegionStatusMap } from "../theme/types";
 import { isVisitedStatus } from "./countryHelpers";
 import { projectTerritoryCounts } from "./territoryCounting";
-import { countCountryRegions } from "./regionStatusChange";
+import { countRegionsByCountry } from "./regionStatusChange";
 
 // Disputed sub-territories whose geographic area is already included in their sovereign parent's area.
 const OVERLAPPING_AREA_PARENTS: Readonly<Record<string, string>> = {
@@ -114,6 +114,8 @@ export function calculateTravelStats(
     }
   }
 
+  const regionCountsByCountry = countRegionsByCountry(regionStatuses);
+
   for (const country of countries) {
     const area = country.area ?? 0;
     const overlappingParent = OVERLAPPING_AREA_PARENTS[country.code];
@@ -126,19 +128,22 @@ export function calculateTravelStats(
       visitedAreaKm2 += area;
     }
 
-    const counts = countCountryRegions(regionStatuses, country.code);
-    visitedRegionCount += counts.visited;
-    wishlistedRegionCount += counts.wishlisted;
-    if (counts.visited > 0) {
-      countriesWithVisitedRegions.push({
-        code: country.code,
-        name: country.name,
-        divisionPlural: getCountryDivisionLabel(country.code).plural.toLowerCase(),
-        visitedCount: counts.visited,
-        wishlistedCount: counts.wishlisted,
-        totalRegions: counts.total,
-        visitedPercentage: percentage(counts.visited, counts.total),
-      });
+    const counts = regionCountsByCountry.get(country.code);
+    if (counts) {
+      visitedRegionCount += counts.visited;
+      wishlistedRegionCount += counts.wishlisted;
+      if (counts.visited > 0) {
+        const total = getRegionsForCountry(country.code).length;
+        countriesWithVisitedRegions.push({
+          code: country.code,
+          name: country.name,
+          divisionPlural: getCountryDivisionLabel(country.code).plural.toLowerCase(),
+          visitedCount: counts.visited,
+          wishlistedCount: counts.wishlisted,
+          totalRegions: total,
+          visitedPercentage: percentage(counts.visited, total),
+        });
+      }
     }
   }
 
@@ -174,7 +179,7 @@ export function calculateTravelStats(
     visitedContinentPercentage: percentage(visitedContinentCount, totalContinents),
     wishlistedContinentCount,
     wishlistedContinentPercentage: percentage(wishlistedContinentCount, totalContinents),
-    totalRegions: regions.length,
+    totalRegions: TOTAL_REGIONS_COUNT,
     visitedRegionCount,
     wishlistedRegionCount,
     countriesWithVisitedRegions,

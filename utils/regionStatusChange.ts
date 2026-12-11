@@ -137,3 +137,29 @@ export function countCountryRegions(
   }
   return { visited, wishlisted, total: countryRegions.length };
 }
+
+export function countRegionsByCountry(
+  regionStatuses: RegionStatusMap,
+): Map<string, { visited: number; wishlisted: number }> {
+  const countsByCountry = new Map<string, { visited: number; wishlisted: number }>();
+  for (const [regionCode, status] of Object.entries(regionStatuses)) {
+    if (status !== "visited" && status !== "wishlisted") {
+      continue;
+    }
+    const region = regionsByCode[regionCode];
+    if (!region) {
+      continue;
+    }
+    let entry = countsByCountry.get(region.countryCode);
+    if (!entry) {
+      entry = { visited: 0, wishlisted: 0 };
+      countsByCountry.set(region.countryCode, entry);
+    }
+    if (status === "visited") {
+      entry.visited += 1;
+    } else {
+      entry.wishlisted += 1;
+    }
+  }
+  return countsByCountry;
+}
