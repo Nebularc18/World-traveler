@@ -67,13 +67,26 @@ interface CountryListItem {
 }
 
 interface CountryListRowProps {
-  item: CountryListItem;
+  country: CountryRecord;
+  status: CountryStatus;
+  matchedRegion: string | null;
+  latestVisit: string | null;
+  visitedRegions: number;
+  totalRegions: number;
   theme: AppTheme;
   onPress: (code: string) => void;
 }
 
-const CountryListRow = memo(function CountryListRow({ item, theme, onPress }: CountryListRowProps) {
-  const { country, status, matchedRegion, latestVisit, visitedRegions, totalRegions } = item;
+const CountryListRow = memo(function CountryListRow({
+  country,
+  status,
+  matchedRegion,
+  latestVisit,
+  visitedRegions,
+  totalRegions,
+  theme,
+  onPress,
+}: CountryListRowProps) {
   const { colors } = theme;
   const label = getCountryStatusLabel(status);
   const flag = getCountryFlag(country.code);
@@ -180,7 +193,16 @@ export function CountryList({
 
   const renderItem = useCallback(
     ({ item }: { item: CountryListItem }) => (
-      <CountryListRow item={item} onPress={onCountryPress} theme={theme} />
+      <CountryListRow
+        country={item.country}
+        latestVisit={item.latestVisit}
+        matchedRegion={item.matchedRegion}
+        onPress={onCountryPress}
+        status={item.status}
+        theme={theme}
+        totalRegions={item.totalRegions}
+        visitedRegions={item.visitedRegions}
+      />
     ),
     [onCountryPress, theme],
   );

@@ -78,13 +78,27 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
     return result;
   }, []);
 
+  const commitStoredStatuses = useCallback(
+    (nextStatuses: CountryStatusMap, nextRegions?: RegionStatusMap) => {
+      if (pendingWrites.current > 0) {
+        return;
+      }
+      statusesRef.current = nextStatuses;
+      setStatuses(nextStatuses);
+      if (nextRegions !== undefined) {
+        regionStatusesRef.current = nextRegions;
+        setRegionStatuses(nextRegions);
+      }
+    },
+    [],
+  );
+
   const loadStatuses = useCallback(
     ({ background = false, discardCorrupt = false } = {}) =>
       queueStorage(async () => {
         try {
           const history = await getStoredTravelHistory({ discardCorrupt });
-          setStatuses(history.statuses);
-          setRegionStatuses(history.regionStatuses);
+          commitStoredStatuses(history.statuses, history.regionStatuses);
           setTravelDetails(history);
           setLoadState("ready");
         } catch (error) {
@@ -96,7 +110,7 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
           }
         }
       }),
-    [queueStorage],
+    [commitStoredStatuses, queueStorage],
   );
 
   useEffect(() => {
@@ -139,13 +153,12 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
           }),
           { recoverCorrupt: loadState === "corrupt", refreshCodes: Object.keys(backup.statuses) },
         );
-        setStatuses(next.statuses);
-        setRegionStatuses(next.regionStatuses);
+        commitStoredStatuses(next.statuses, next.regionStatuses);
         setTravelDetails(next);
         setRecentChange(null);
         setLoadState("ready");
       }),
-    [loadState, queueStorage],
+    [commitStoredStatuses, loadState, queueStorage],
   );
 
   const mergeVisitedCountries = useCallback(
@@ -163,11 +176,11 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
             visitDates: result.visitDates,
           };
         });
-        setStatuses(next.statuses);
+        commitStoredStatuses(next.statuses);
         setTravelDetails(next);
         return { addedCodes, addedVisitDates };
       }),
-    [queueStorage],
+    [commitStoredStatuses, queueStorage],
   );
 
   const setHomeCountry = useCallback((code: string | null) =>
@@ -224,9 +237,9 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
           ignoredVisitDates,
         };
       });
-      setStatuses(next.statuses);
+      commitStoredStatuses(next.statuses);
       setTravelDetails(next);
-    }), [queueStorage]);
+    }), [commitStoredStatuses, queueStorage]);
 
   const setCountryNote = useCallback((code: string, rawNote: string) =>
     queueStorage(async () => {
@@ -414,11 +427,10 @@ export function CountryStatusesProvider({ children }: { children: ReactNode }) {
           }
           return updated;
         });
-        setStatuses(next.statuses);
-        setRegionStatuses(next.regionStatuses);
+        commitStoredStatuses(next.statuses, next.regionStatuses);
         return reverted;
       }),
-    [queueStorage],
+    [commitStoredStatuses, queueStorage],
   );
 
   const dismissCountryStatusNotice = useCallback((id: number) => {
