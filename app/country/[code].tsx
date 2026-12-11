@@ -1,6 +1,6 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import {
   FlatList,
   Keyboard,
@@ -17,7 +17,7 @@ import { CountryStatusLoadState } from "../../components/CountryStatusLoadState"
 import { getCountryDivisionLabel, getRegionsForCountry, type RegionRecord } from "../../data/regions";
 import { useCountryStatuses } from "../../hooks/useCountryStatuses";
 import { useThemePreference } from "../../hooks/useThemePreference";
-import type { CountryStatus, RegionStatus } from "../../theme/types";
+import type { AppTheme, CountryStatus, RegionStatus } from "../../theme/types";
 import { getCountryByCode, getCountryFlag } from "../../utils/countryHelpers";
 import { normalizeCountrySearch } from "../../utils/countrySearch";
 import { countCountryRegions } from "../../utils/regionStatusChange";
@@ -40,6 +40,91 @@ const COUNTRY_STATUS_OPTIONS: { label: string; value: CountryStatus }[] = [
   { label: "Clear", value: "unmarked" },
 ];
 
+interface RegionChecklistRowProps {
+  region: RegionRecord;
+  status: RegionStatus;
+  theme: AppTheme;
+  onToggleVisited: (region: RegionRecord) => void;
+  onToggleWishlist: (region: RegionRecord) => void;
+}
+
+const RegionChecklistRow = memo(function RegionChecklistRow({
+  region,
+  status,
+  theme,
+  onToggleVisited,
+  onToggleWishlist,
+}: RegionChecklistRowProps) {
+  const { colors } = theme;
+  const isVisited = status === "visited";
+  const isWishlisted = status === "wishlisted";
+
+  return (
+    <View
+      style={[
+        styles.regionRow,
+        {
+          backgroundColor: isVisited ? colors.successSoft : colors.surface,
+          borderColor: isVisited ? colors.success : isWishlisted ? colors.warning : colors.border,
+        },
+      ]}
+    >
+      <Pressable
+        accessibilityLabel={`${region.name}, ${status}. Tap to toggle visited`}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: isVisited }}
+        onPress={() => onToggleVisited(region)}
+        style={styles.regionMainTap}
+      >
+        <View
+          style={[
+            styles.checkbox,
+            {
+              backgroundColor: isVisited ? colors.mapVisited : "transparent",
+              borderColor: isVisited ? colors.mapVisited : colors.borderStrong,
+            },
+          ]}
+        >
+          {isVisited ? (
+            <MaterialCommunityIcons
+              color={theme.isDark ? colors.background : "#FFFFFF"}
+              name="check"
+              size={16}
+            />
+          ) : null}
+        </View>
+        <View style={styles.regionTextBlock}>
+          <Text style={[styles.regionName, { color: colors.text }]}>{region.name}</Text>
+          <Text style={[styles.regionMeta, { color: colors.textMuted }]}>{region.type}</Text>
+        </View>
+      </Pressable>
+
+      <Pressable
+        accessibilityLabel={
+          isWishlisted ? `Remove ${region.name} from wishlist` : `Add ${region.name} to wishlist`
+        }
+        accessibilityRole="button"
+        accessibilityState={{ selected: isWishlisted }}
+        onPress={() => onToggleWishlist(region)}
+        style={[
+          styles.wishlistButton,
+          {
+            backgroundColor: isWishlisted ? colors.warningSoft : "transparent",
+          },
+        ]}
+      >
+        <MaterialCommunityIcons
+          color={isWishlisted ? colors.mapWishlisted : colors.textMuted}
+          name={isWishlisted ? "bookmark" : "bookmark-outline"}
+          size={20}
+        />
+      </Pressable>
+    </View>
+  );
+});
+
+const regionKeyExtractor = (region: RegionRecord) => region.code;
+
 export default function CountryRegionsScreen() {
   const router = useRouter();
   const { code } = useLocalSearchParams<{ code?: string }>();
@@ -58,8 +143,11 @@ export default function CountryRegionsScreen() {
   } = useCountryStatuses();
 
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [filter, setFilter] = useState<RegionFilter>("all");
-  const [pendingRegionCodes, setPendingRegionCodes] = useState<Record<string, boolean>>({});
+  const pendingRegionCodesRef = useRef<Set<string>>(new Set());
+  const regionStatusesRef = useRef(regionStatuses);
+  regionStatusesRef.current = regionStatuses;
   const [confirmBulkAction, setConfirmBulkAction] = useState<"visited" | "unmarked" | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -75,21 +163,35 @@ export default function CountryRegionsScreen() {
   const visitedPct = percentage(counts.visited, counts.total);
   const countryStatus: CountryStatus = country ? statuses[country.code] ?? "unmarked" : "unmarked";
 
-  const normalizedQuery = normalizeCountrySearch(query);
+  const searchableRegions = useMemo(
+    () =>
+      regions.map((region) => ({
+        region,
+        normalizedName: normalizeCountrySearch(region.name),
+        normalizedCode: normalizeCountrySearch(region.code),
+      })),
+    [regions],
+  );
+
+  const normalizedQuery = normalizeCountrySearch(deferredQuery);
   const filteredRegions = useMemo(() => {
-    return regions.filter((region) => {
-      const status = regionStatuses[region.code] ?? "unmarked";
+    const matched: RegionRecord[] = [];
+    for (const entry of searchableRegions) {
+      const status = regionStatuses[entry.region.code] ?? "unmarked";
       if (filter !== "all" && status !== filter) {
-        return false;
+        continue;
       }
-      if (!normalizedQuery) {
-        return true;
+      if (
+        normalizedQuery &&
+        !entry.normalizedName.includes(normalizedQuery) &&
+        !entry.normalizedCode.includes(normalizedQuery)
+      ) {
+        continue;
       }
-      const normalizedName = normalizeCountrySearch(region.name);
-      const normalizedCode = normalizeCountrySearch(region.code);
-      return normalizedName.includes(normalizedQuery) || normalizedCode.includes(normalizedQuery);
-    });
-  }, [filter, normalizedQuery, regionStatuses, regions]);
+      matched.push(entry.region);
+    }
+    return matched;
+  }, [filter, normalizedQuery, regionStatuses, searchableRegions]);
 
   function goBack() {
     Keyboard.dismiss();
@@ -113,36 +215,51 @@ export default function CountryRegionsScreen() {
     }
   }
 
-  async function runRegionAction(regionCode: string, action: () => Promise<void>) {
-    if (pendingRegionCodes[regionCode]) {
+  const runRegionAction = useCallback(async (regionCode: string, action: () => Promise<void>) => {
+    if (pendingRegionCodesRef.current.has(regionCode)) {
       return;
     }
     setSaveError(null);
     setConfirmBulkAction(null);
-    setPendingRegionCodes((current) => ({ ...current, [regionCode]: true }));
+    pendingRegionCodesRef.current.add(regionCode);
     try {
       await action();
     } catch {
       setSaveError("Couldn't save region status. Try again.");
     } finally {
-      setPendingRegionCodes((current) => {
-        const next = { ...current };
-        delete next[regionCode];
-        return next;
-      });
+      pendingRegionCodesRef.current.delete(regionCode);
     }
-  }
+  }, []);
 
-  function handleToggleVisited(region: RegionRecord) {
-    return runRegionAction(region.code, () => toggleRegionVisited(region.code));
-  }
+  const handleToggleVisited = useCallback(
+    (region: RegionRecord) => {
+      void runRegionAction(region.code, () => toggleRegionVisited(region.code));
+    },
+    [runRegionAction, toggleRegionVisited],
+  );
 
-  function handleToggleWishlist(region: RegionRecord) {
-    return runRegionAction(region.code, () => {
-      const current = regionStatuses[region.code] ?? "unmarked";
-      return setRegionStatus(region.code, current === "wishlisted" ? "unmarked" : "wishlisted");
-    });
-  }
+  const handleToggleWishlist = useCallback(
+    (region: RegionRecord) => {
+      void runRegionAction(region.code, () => {
+        const current = regionStatusesRef.current[region.code] ?? "unmarked";
+        return setRegionStatus(region.code, current === "wishlisted" ? "unmarked" : "wishlisted");
+      });
+    },
+    [runRegionAction, setRegionStatus],
+  );
+
+  const renderRegionItem = useCallback(
+    ({ item }: { item: RegionRecord }) => (
+      <RegionChecklistRow
+        onToggleVisited={handleToggleVisited}
+        onToggleWishlist={handleToggleWishlist}
+        region={item}
+        status={regionStatuses[item.code] ?? "unmarked"}
+        theme={theme}
+      />
+    ),
+    [handleToggleVisited, handleToggleWishlist, regionStatuses, theme],
+  );
 
   async function handleBulkAction(action: "visited" | "unmarked") {
     if (!country) {
@@ -408,82 +525,18 @@ export default function CountryRegionsScreen() {
             <FlatList
               contentContainerStyle={styles.listContent}
               data={filteredRegions}
+              initialNumToRender={16}
               keyboardShouldPersistTaps="handled"
-              keyExtractor={(region) => region.code}
+              keyExtractor={regionKeyExtractor}
               ListEmptyComponent={
                 <Text style={[styles.empty, { color: colors.textMuted }]}>
                   {query ? `No ${pluralLower} match "${query}".` : `No ${pluralLower} in this filter yet.`}
                 </Text>
               }
-              renderItem={({ item }) => {
-                const status = regionStatuses[item.code] ?? "unmarked";
-                const isVisited = status === "visited";
-                const isWishlisted = status === "wishlisted";
-                return (
-                  <View
-                    style={[
-                      styles.regionRow,
-                      {
-                        backgroundColor: isVisited ? colors.successSoft : colors.surface,
-                        borderColor: isVisited ? colors.success : isWishlisted ? colors.warning : colors.border,
-                      },
-                    ]}
-                  >
-                    <Pressable
-                      accessibilityLabel={`${item.name}, ${status}. Tap to toggle visited`}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: isVisited }}
-                      onPress={() => void handleToggleVisited(item)}
-                      style={styles.regionMainTap}
-                    >
-                      <View
-                        style={[
-                          styles.checkbox,
-                          {
-                            backgroundColor: isVisited ? colors.mapVisited : "transparent",
-                            borderColor: isVisited ? colors.mapVisited : colors.borderStrong,
-                          },
-                        ]}
-                      >
-                        {isVisited ? (
-                          <MaterialCommunityIcons
-                            color={theme.isDark ? colors.background : "#FFFFFF"}
-                            name="check"
-                            size={16}
-                          />
-                        ) : null}
-                      </View>
-                      <View style={styles.regionTextBlock}>
-                        <Text style={[styles.regionName, { color: colors.text }]}>{item.name}</Text>
-                        <Text style={[styles.regionMeta, { color: colors.textMuted }]}>
-                          {item.type}
-                        </Text>
-                      </View>
-                    </Pressable>
-
-                    <Pressable
-                      accessibilityLabel={
-                        isWishlisted ? `Remove ${item.name} from wishlist` : `Add ${item.name} to wishlist`
-                      }
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: isWishlisted }}
-                      onPress={() => void handleToggleWishlist(item)}
-                      style={[
-                        styles.wishlistButton,
-                        {
-                          backgroundColor: isWishlisted ? colors.warningSoft : "transparent",
-                        },
-                      ]}
-                    >
-                      <MaterialCommunityIcons
-                        color={isWishlisted ? colors.mapWishlisted : colors.textMuted}
-                        name={isWishlisted ? "bookmark" : "bookmark-outline"}
-                        size={20}
-                      />
-                    </Pressable>
-                  </View>
-                );
-              }}
+              maxToRenderPerBatch={16}
+              removeClippedSubviews
+              renderItem={renderRegionItem}
+              windowSize={7}
             />
           </>
         ) : (

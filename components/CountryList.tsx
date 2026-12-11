@@ -1,5 +1,5 @@
-import { MaterialCommunityIcons } from "@expo/vector-icons";
-import { useMemo, useState } from "react";
+import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
+import { memo, useCallback, useDeferredValue, useMemo, useState } from "react";
 import {
   FlatList,
   Keyboard,
@@ -13,9 +13,9 @@ import {
 
 import { countries, type CountryRecord } from "../data/countries";
 import type { ContinentKey } from "../data/continents";
-import { getCountryDivisionLabel } from "../data/regions";
+import { getCountryDivisionLabel, getRegionsForCountry } from "../data/regions";
 import { useThemePreference } from "../hooks/useThemePreference";
-import type { CountryStatus, CountryStatusMap, RegionStatusMap } from "../theme/types";
+import type { AppTheme, CountryStatus, CountryStatusMap, RegionStatusMap } from "../theme/types";
 import {
   getCountryFlag,
   getCountryStatusColor,
@@ -23,7 +23,7 @@ import {
   isVisitedStatus,
 } from "../utils/countryHelpers";
 import { findMatchingRegionName, normalizeCountrySearch, rankCountrySearch } from "../utils/countrySearch";
-import { countCountryRegions } from "../utils/regionStatusChange";
+import { countRegionsByCountry } from "../utils/regionStatusChange";
 import type { VisitDates } from "../utils/visitDates";
 import { getLatestVisitDate } from "../utils/visitTimeline";
 
@@ -56,6 +56,81 @@ interface CountryListProps {
   visitDates?: VisitDates;
 }
 
+interface CountryListItem {
+  country: CountryRecord;
+  rank: number;
+  status: CountryStatus;
+  matchedRegion: string | null;
+  latestVisit: string | null;
+  visitedRegions: number;
+  totalRegions: number;
+}
+
+interface CountryListRowProps {
+  country: CountryRecord;
+  status: CountryStatus;
+  matchedRegion: string | null;
+  latestVisit: string | null;
+  visitedRegions: number;
+  totalRegions: number;
+  theme: AppTheme;
+  onPress: (code: string) => void;
+}
+
+const CountryListRow = memo(function CountryListRow({
+  country,
+  status,
+  matchedRegion,
+  latestVisit,
+  visitedRegions,
+  totalRegions,
+  theme,
+  onPress,
+}: CountryListRowProps) {
+  const { colors } = theme;
+  const label = getCountryStatusLabel(status);
+  const flag = getCountryFlag(country.code);
+  const subtitleParts = [country.continent as string];
+  if (latestVisit) {
+    subtitleParts.push(latestVisit.slice(0, 4));
+  }
+  if (visitedRegions > 0) {
+    const divisionLabel = getCountryDivisionLabel(country.code);
+    subtitleParts.push(`${visitedRegions}/${totalRegions} ${divisionLabel.plural.toLowerCase()}`);
+  }
+  if (matchedRegion) {
+    subtitleParts.push(`Includes ${matchedRegion}`);
+  }
+
+  return (
+    <Pressable
+      accessibilityLabel={`${country.name}, ${subtitleParts.join(", ")}, ${label}`}
+      accessibilityRole="button"
+      onPress={() => {
+        Keyboard.dismiss();
+        onPress(country.code);
+      }}
+      style={[styles.country, { backgroundColor: colors.surface, borderColor: colors.border }]}
+    >
+      <View style={styles.countryName}>
+        <Text style={[styles.name, { color: colors.text }]}>
+          {flag ? `${flag} ` : ""}{country.name}
+        </Text>
+        <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 13 }}>
+          {subtitleParts.join(" · ")}
+        </Text>
+      </View>
+      <View style={styles.status}>
+        <View style={[styles.dot, { backgroundColor: getCountryStatusColor(theme, status) }]} />
+        <Text style={{ color: colors.textMuted }}>{label}</Text>
+      </View>
+      <MaterialCommunityIcons color={colors.textMuted} name="chevron-right" size={20} />
+    </Pressable>
+  );
+});
+
+const keyExtractor = (item: CountryListItem) => item.country.code;
+
 export function CountryList({
   catalog = countries,
   continent,
@@ -69,27 +144,34 @@ export function CountryList({
   const { theme } = useThemePreference();
   const { colors } = theme;
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [filter, setFilter] = useState(initialFilter);
   const [sortBy, setSortBy] = useState<CountryListSort>("name");
-  const search = normalizeCountrySearch(query);
+  const search = normalizeCountrySearch(deferredQuery);
+  const regionCountsByCountry = useMemo(
+    () => countRegionsByCountry(regionStatuses),
+    [regionStatuses],
+  );
   const results = useMemo(() => {
-    const matches = catalog.flatMap((country) => {
+    const matches: CountryListItem[] = [];
+    for (const country of catalog) {
       const status = statuses[country.code] ?? "unmarked";
       const filterMatches =
         filter === "all" ||
         (filter === "visited" ? isVisitedStatus(status) : filter === status);
       if ((continent && country.continent !== continent) || !filterMatches) {
-        return [];
+        continue;
       }
       const rank = rankCountrySearch(country, search);
       if (rank < 0) {
-        return [];
+        continue;
       }
       const matchedRegion = rank === 2 ? findMatchingRegionName(country.code, search) : null;
       const latestVisit = getLatestVisitDate(visitDates, country.code);
-      const visitedRegions = countCountryRegions(regionStatuses, country.code).visited;
-      return [{ country, rank, matchedRegion, latestVisit, visitedRegions }];
-    });
+      const visitedRegions = regionCountsByCountry.get(country.code)?.visited ?? 0;
+      const totalRegions = visitedRegions > 0 ? getRegionsForCountry(country.code).length : 0;
+      matches.push({ country, rank, status, matchedRegion, latestVisit, visitedRegions, totalRegions });
+    }
     return matches.sort((left, right) => {
       if (left.rank !== right.rank) {
         return left.rank - right.rank;
@@ -107,7 +189,23 @@ export function CountryList({
       }
       return left.country.name.localeCompare(right.country.name);
     });
-  }, [catalog, continent, filter, regionStatuses, search, sortBy, statuses, visitDates]);
+  }, [catalog, continent, filter, regionCountsByCountry, search, sortBy, statuses, visitDates]);
+
+  const renderItem = useCallback(
+    ({ item }: { item: CountryListItem }) => (
+      <CountryListRow
+        country={item.country}
+        latestVisit={item.latestVisit}
+        matchedRegion={item.matchedRegion}
+        onPress={onCountryPress}
+        status={item.status}
+        theme={theme}
+        totalRegions={item.totalRegions}
+        visitedRegions={item.visitedRegions}
+      />
+    ),
+    [onCountryPress, theme],
+  );
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -209,57 +307,18 @@ export function CountryList({
       <FlatList
         contentContainerStyle={styles.results}
         data={results}
+        initialNumToRender={16}
         keyboardShouldPersistTaps="handled"
-        keyExtractor={({ country }) => country.code}
+        keyExtractor={keyExtractor}
         ListEmptyComponent={
           <Text style={[styles.empty, { color: colors.textMuted }]}>
             {search ? "No countries or regions match your search." : "No countries in this view yet."}
           </Text>
         }
-        renderItem={({ item: { country, matchedRegion, latestVisit } }) => {
-          const status = statuses[country.code] ?? "unmarked";
-          const label = getCountryStatusLabel(status);
-          const flag = getCountryFlag(country.code);
-          const regionCounts = countCountryRegions(regionStatuses, country.code);
-          const divisionLabel = getCountryDivisionLabel(country.code);
-          const subtitleParts = [country.continent as string];
-          if (latestVisit) {
-            subtitleParts.push(latestVisit.slice(0, 4));
-          }
-          if (regionCounts.visited > 0) {
-            subtitleParts.push(
-              `${regionCounts.visited}/${regionCounts.total} ${divisionLabel.plural.toLowerCase()}`,
-            );
-          }
-          if (matchedRegion) {
-            subtitleParts.push(`Includes ${matchedRegion}`);
-          }
-          return (
-            <Pressable
-              accessibilityLabel={`${country.name}, ${subtitleParts.join(", ")}, ${label}`}
-              accessibilityRole="button"
-              onPress={() => {
-                Keyboard.dismiss();
-                onCountryPress(country.code);
-              }}
-              style={[styles.country, { backgroundColor: colors.surface, borderColor: colors.border }]}
-            >
-              <View style={styles.countryName}>
-                <Text style={[styles.name, { color: colors.text }]}>
-                  {flag ? `${flag} ` : ""}{country.name}
-                </Text>
-                <Text numberOfLines={1} style={{ color: colors.textMuted, fontSize: 13 }}>
-                  {subtitleParts.join(" · ")}
-                </Text>
-              </View>
-              <View style={styles.status}>
-                <View style={[styles.dot, { backgroundColor: getCountryStatusColor(theme, status) }]} />
-                <Text style={{ color: colors.textMuted }}>{label}</Text>
-              </View>
-              <MaterialCommunityIcons color={colors.textMuted} name="chevron-right" size={20} />
-            </Pressable>
-          );
-        }}
+        maxToRenderPerBatch={16}
+        removeClippedSubviews
+        renderItem={renderItem}
+        windowSize={7}
       />
     </View>
   );

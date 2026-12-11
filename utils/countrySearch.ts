@@ -31,25 +31,38 @@ export function normalizeCountrySearch(value: string) {
     .trim();
 }
 
-const searchNames = new Map(
-  countries.map(({ code, name }) => [code, [name, ...(aliases[code] ?? [])].map(normalizeCountrySearch)]),
-);
+let cachedSearchNames: Map<string, string[]> | null = null;
+let cachedRegionSearchEntriesByCountry: Map<string, { name: string; normalized: string }[]> | null = null;
 
-const regionSearchEntriesByCountry = new Map(
-  countries.map(({ code }) => [
-    code,
-    getRegionsForCountry(code).map((region) => ({
-      name: region.name,
-      normalized: normalizeCountrySearch(region.name),
-    })),
-  ]),
-);
+function getSearchNames(): Map<string, string[]> {
+  if (!cachedSearchNames) {
+    cachedSearchNames = new Map(
+      countries.map(({ code, name }) => [code, [name, ...(aliases[code] ?? [])].map(normalizeCountrySearch)]),
+    );
+  }
+  return cachedSearchNames;
+}
+
+function getRegionSearchEntriesByCountry(): Map<string, { name: string; normalized: string }[]> {
+  if (!cachedRegionSearchEntriesByCountry) {
+    cachedRegionSearchEntriesByCountry = new Map(
+      countries.map(({ code }) => [
+        code,
+        getRegionsForCountry(code).map((region) => ({
+          name: region.name,
+          normalized: normalizeCountrySearch(region.name),
+        })),
+      ]),
+    );
+  }
+  return cachedRegionSearchEntriesByCountry;
+}
 
 export function findMatchingRegionName(countryCode: string, search: string): string | null {
   if (!search || search.length < 2) {
     return null;
   }
-  const entries = regionSearchEntriesByCountry.get(countryCode);
+  const entries = getRegionSearchEntriesByCountry().get(countryCode);
   if (!entries) {
     return null;
   }
@@ -65,8 +78,11 @@ export function rankCountrySearch(
   { code, code3 }: { code: string; code3: string },
   search: string,
 ) {
-  const names = searchNames.get(code) ?? [];
-  if (!search || code.toLowerCase() === search || code3.toLowerCase() === search || names.includes(search)) {
+  if (!search) {
+    return 0;
+  }
+  const names = getSearchNames().get(code) ?? [];
+  if (code.toLowerCase() === search || code3.toLowerCase() === search || names.includes(search)) {
     return 0;
   }
   if (names.some((name) => name.includes(search))) {

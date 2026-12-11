@@ -2,7 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 
-import { feature } from "topojson-client";
+import { feature, quantize } from "topojson-client";
+import * as topojsonServer from "topojson-server";
 
 const require = createRequire(import.meta.url);
 const countries = require("world-countries");
@@ -278,13 +279,11 @@ const geoJsonFeatureByCode = new Map([
     country.code,
     {
       type: "Feature",
-      properties: {
-        code: country.code,
-        code3: country.code3,
-        name: country.name,
-        continent: country.continent,
-        ...((territoryCodes.has(country.code) || Object.hasOwn(disputes, country.code)) && { territory: true }),
-      },
+      id: country.code,
+      properties:
+        territoryCodes.has(country.code) || Object.hasOwn(disputes, country.code)
+          ? { t: 1 }
+          : {},
       geometry: buildCountryGeometry(country.feature),
     },
   ]),
@@ -302,6 +301,152 @@ const worldMapGeoJson = {
     return geoJsonFeature;
   }),
 };
+
+const rawWorldTopology = topojsonServer.topology({ countries: worldMapGeoJson });
+const compactWorldTopology = quantize(rawWorldTopology, 1e5);
+
+// Precompute bounds and label points from the exact geometry shipped to the map.
+const decodedWorldForMeta = feature(compactWorldTopology, compactWorldTopology.objects.countries);
+
+function roundCoord(value) {
+  return Math.round(value * 1000) / 1000;
+}
+
+function ringAreaAndBounds(ring) {
+  let west = Infinity;
+  let south = Infinity;
+  let east = -Infinity;
+  let north = -Infinity;
+  let area = 0;
+  let [prevLng, prevLat] = ring[ring.length - 1];
+  for (const [lng, lat] of ring) {
+    area += prevLng * lat - lng * prevLat;
+    prevLng = lng;
+    prevLat = lat;
+    if (lng < west) west = lng;
+    if (lat < south) south = lat;
+    if (lng > east) east = lng;
+    if (lat > north) north = lat;
+  }
+  return { area: Math.abs(area), west, south, east, north };
+}
+
+function getLargestPolygon(geometry) {
+  const polygons = geometry.type === "Polygon" ? [geometry.coordinates] : geometry.coordinates;
+  let largestArea = 0;
+  let best = null;
+  for (const polygon of polygons) {
+    const [ring] = polygon;
+    if (!ring?.length) continue;
+    const { area, west, south, east, north } = ringAreaAndBounds(ring);
+    if (area > largestArea) {
+      largestArea = area;
+      const midpoint = (west + east) / 2;
+      const offset = 360 * Math.floor((midpoint + 180) / 360);
+      best = {
+        polygon,
+        offset,
+        bounds: [
+          Math.max(-180, west - offset),
+          Math.max(-85, south),
+          Math.min(180, east - offset),
+          Math.min(85, north),
+        ],
+      };
+    }
+  }
+  return best;
+}
+
+function isPointInRing(lng, lat, ring, offset) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const xi = ring[i][0] - offset;
+    const yi = ring[i][1];
+    const xj = ring[j][0] - offset;
+    const yj = ring[j][1];
+    if ((yi > lat) !== (yj > lat) && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function isPointInPolygonRings(lng, lat, polygon, offset) {
+  const [outer, ...holes] = polygon;
+  if (!outer?.length || !isPointInRing(lng, lat, outer, offset)) return false;
+  return !holes.some((hole) => hole.length > 0 && isPointInRing(lng, lat, hole, offset));
+}
+
+function computeCountryBoundsAndLabel(code, geometry) {
+  if (code === "AQ") {
+    return { bounds: [-90, -85, 0, -62], label: [-45, -76] };
+  }
+  const largest = getLargestPolygon(geometry);
+  if (!largest) return { bounds: null, label: null };
+  const { polygon, bounds, offset } = largest;
+  const [west, south, east, north] = bounds;
+  const centerLng = (west + east) / 2;
+  const centerLat = (south + north) / 2;
+  let label = null;
+  if (isPointInPolygonRings(centerLng, centerLat, polygon, offset)) {
+    label = [centerLng, centerLat];
+  } else {
+    let bestSpan = -1;
+    const slices = 9;
+    for (let step = 1; step <= slices; step++) {
+      const lat = south + ((north - south) * step) / (slices + 1);
+      const xs = [];
+      for (const ring of polygon) {
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const xi = ring[i][0] - offset;
+          const yi = ring[i][1];
+          const xj = ring[j][0] - offset;
+          const yj = ring[j][1];
+          if ((yi > lat) !== (yj > lat)) {
+            xs.push(((xj - xi) * (lat - yi)) / (yj - yi) + xi);
+          }
+        }
+      }
+      xs.sort((a, b) => a - b);
+      for (let i = 0; i + 1 < xs.length; i += 2) {
+        const span = xs[i + 1] - xs[i];
+        const midLng = (xs[i] + xs[i + 1]) / 2;
+        if (span > bestSpan && isPointInPolygonRings(midLng, lat, polygon, offset)) {
+          bestSpan = span;
+          label = [Math.max(-180, Math.min(180, midLng)), Math.max(-85, Math.min(85, lat))];
+        }
+      }
+    }
+    label = label ?? [centerLng, centerLat];
+  }
+  return {
+    bounds: bounds.map(roundCoord),
+    label: label.map(roundCoord),
+  };
+}
+
+const countryBoundsByCode = {};
+const countryLabelPoints = [];
+const countryMetaByCode = new Map(allGeneratedCountries.map((c) => [c.code, c]));
+
+for (const feat of decodedWorldForMeta.features) {
+  const code = String(feat.id);
+  const country = countryMetaByCode.get(code);
+  const { bounds, label } = computeCountryBoundsAndLabel(code, feat.geometry);
+  if (bounds) {
+    countryBoundsByCode[code] = bounds;
+  }
+  if (label && country) {
+    countryLabelPoints.push({
+      code,
+      name: country.name,
+      lngLat: label,
+      priority: country.area ?? 0,
+    });
+  }
+}
+countryLabelPoints.sort((left, right) => right.priority - left.priority);
 
 const countriesByCode = new Map();
 
@@ -321,10 +466,69 @@ if (duplicateCountryMessages.length > 0) {
   );
 }
 
-const worldMapContents = `import type { FeatureCollection, Geometry } from "geojson";
-import type { CountryRecord } from "./countries";
+const worldMapContents = `import type { Feature, FeatureCollection, Geometry } from "geojson";
+import { feature } from "topojson-client";
+import type { GeometryCollection, Topology } from "topojson-specification";
 
-export const WORLD_MAP_GEOJSON = ${JSON.stringify(worldMapGeoJson)} as FeatureCollection<Geometry, CountryRecord>;
+import { countriesByCode, type CountryRecord } from "./countries";
+
+type WorldTopology = Topology<{
+  countries: GeometryCollection<{ t?: 1 }>;
+}>;
+
+const WORLD_MAP_TOPOLOGY_JSON = ${JSON.stringify(JSON.stringify(compactWorldTopology))};
+
+let cachedWorldMapGeoJson: FeatureCollection<Geometry, CountryRecord> | null = null;
+
+export function getWorldMapGeoJson(): FeatureCollection<Geometry, CountryRecord> {
+  if (cachedWorldMapGeoJson) {
+    return cachedWorldMapGeoJson;
+  }
+
+  const topology = JSON.parse(WORLD_MAP_TOPOLOGY_JSON) as WorldTopology;
+  const decoded = feature(topology, topology.objects.countries) as FeatureCollection<Geometry, { t?: 1 }>;
+
+  cachedWorldMapGeoJson = {
+    type: "FeatureCollection",
+    features: decoded.features.map((feat): Feature<Geometry, CountryRecord> => {
+      const code = String(feat.id ?? "");
+      const record = countriesByCode[code];
+      return {
+        type: "Feature",
+        properties: {
+          code,
+          code3: record?.code3 ?? code,
+          name: record?.name ?? code,
+          continent: record?.continent ?? "Europe",
+          ...(feat.properties?.t ? { territory: true } : {}),
+        },
+        geometry: feat.geometry,
+      };
+    }),
+  };
+
+  return cachedWorldMapGeoJson;
+}
+
+export const WORLD_MAP_GEOJSON: FeatureCollection<Geometry, CountryRecord> = getWorldMapGeoJson();
+`;
+
+const worldMapMetaContents = `import type { LngLatBounds } from "@maplibre/maplibre-react-native";
+
+export interface PrecomputedMapLabelPoint {
+  code: string;
+  name: string;
+  lngLat: [number, number];
+  priority: number;
+}
+
+export const WORLD_COUNTRY_BOUNDS: Readonly<Record<string, LngLatBounds>> = JSON.parse(
+  ${JSON.stringify(JSON.stringify(countryBoundsByCode))},
+) as Record<string, LngLatBounds>;
+
+export const WORLD_COUNTRY_LABEL_POINTS: readonly PrecomputedMapLabelPoint[] = JSON.parse(
+  ${JSON.stringify(JSON.stringify(countryLabelPoints))},
+) as PrecomputedMapLabelPoint[];
 `;
 
 const countriesContents = `import type { ContinentKey } from "./continents";
@@ -347,8 +551,11 @@ export const countriesByCode: Record<string, CountryRecord> = Object.fromEntries
 
 fs.mkdirSync(outputDir, { recursive: true });
 fs.writeFileSync(path.join(outputDir, "worldMap.ts"), worldMapContents);
+fs.writeFileSync(path.join(outputDir, "worldMapMeta.ts"), worldMapMetaContents);
 fs.writeFileSync(path.join(outputDir, "countries.ts"), countriesContents);
 
+const worldMapKb = (fs.statSync(path.join(outputDir, "worldMap.ts")).size / 1024).toFixed(1);
+const metaKb = (fs.statSync(path.join(outputDir, "worldMapMeta.ts")).size / 1024).toFixed(1);
 console.log(
-  `Generated ${allGeneratedCountries.length} countries into data/countries.ts and data/worldMap.ts`,
+  `Generated ${allGeneratedCountries.length} countries into data/countries.ts, data/worldMap.ts (${worldMapKb} KB), and data/worldMapMeta.ts (${metaKb} KB)`,
 );
