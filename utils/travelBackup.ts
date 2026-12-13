@@ -76,7 +76,7 @@ export function serializeTravelBackup(
         visitDates,
         ignoredVisitDates,
         notes,
-        homeCountry,
+        homeCountry: homeCountry ?? undefined,
         territoryParents,
       }, null, 2)}\n`;
     }

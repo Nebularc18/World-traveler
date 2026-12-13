@@ -25,8 +25,9 @@ import {
   WORLD_COUNTRY_LABEL_POINTS,
   type PrecomputedMapLabelPoint,
 } from "../data/worldMapMeta";
-import { useThemePreference } from "../hooks/useThemePreference";
-import type { CountryStatusMap, RegionStatusMap, StoredCountryStatus } from "../theme/types";
+import { useMapTheme } from "../hooks/useAtlas";
+import type { CountryStatusMap, RegionStatusMap } from "../theme/types";
+import { buildStatusFillColor } from "../utils/mapFill";
 import { getCountryMapBounds, getGeometryLabelPoint } from "../utils/countryMapBounds";
 
 interface WorldMapProps {
@@ -40,6 +41,7 @@ interface WorldMapProps {
   focusTarget?: { code: string } | null;
   onReset?: () => void;
   immersive?: boolean;
+  showLabels?: boolean;
   showResetButton?: boolean;
   showZoomControls?: boolean;
 }
@@ -167,77 +169,13 @@ function selectVisibleLabels(
   return selected;
 }
 
-function buildBlankMapStyle(oceanColor: string): StyleSpecification {
-  return {
-    version: 8,
-    sources: {},
-    layers: [
-      {
-        id: "background",
-        type: "background",
-        paint: {
-          "background-color": oceanColor,
-        },
-      },
-    ],
-  };
-}
-
-function buildStatusFillColor(
-  statuses: Partial<Record<string, StoredCountryStatus>>,
-  colors: {
-    unmarked: string;
-    visited: string;
-    wishlisted: string;
-    lived?: string;
-    transited?: string;
-    home?: string;
-  },
-  homeCountry?: string | null,
-): DataDrivenPropertyValueSpecification<string> {
-  const livedCodes: string[] = [];
-  const visitedCodes: string[] = [];
-  const transitedCodes: string[] = [];
-  const wishlistedCodes: string[] = [];
-
-  for (const [code, status] of Object.entries(statuses)) {
-    if (homeCountry && code === homeCountry && colors.home) {
-      continue;
-    }
-    if (status === "lived") {
-      livedCodes.push(code);
-    } else if (status === "visited") {
-      visitedCodes.push(code);
-    } else if (status === "transited") {
-      transitedCodes.push(code);
-    } else if (status === "wishlisted") {
-      wishlistedCodes.push(code);
-    }
-  }
-
-  const expression: unknown[] = ["match", ["get", "code"]];
-
-  if (homeCountry && colors.home) {
-    expression.push([homeCountry], colors.home);
-  }
-  if (livedCodes.length > 0 && colors.lived) {
-    expression.push(livedCodes, colors.lived);
-  }
-  if (visitedCodes.length > 0) {
-    expression.push(visitedCodes, colors.visited);
-  }
-  if (transitedCodes.length > 0 && colors.transited) {
-    expression.push(transitedCodes, colors.transited);
-  }
-  if (wishlistedCodes.length > 0) {
-    expression.push(wishlistedCodes, colors.wishlisted);
-  }
-
-  expression.push(colors.unmarked);
-  return expression.length > 3
-    ? (expression as DataDrivenPropertyValueSpecification<string>)
-    : colors.unmarked;
-}
+// Keep the native style and layers alive. Replacing the style on a theme change
+// can leave Android holding stale layer references when region mode closes.
+const BASE_MAP_STYLE: StyleSpecification = { version: 8, sources: {}, layers: [] };
+const EMPTY_REGIONS: FeatureCollection<Geometry, RegionFeatureProperties> = {
+  type: "FeatureCollection",
+  features: [],
+};
 
 function getPressedFeatureCode(event: NativeSyntheticEvent<PressEventWithFeatures>) {
   const feature = event.nativeEvent.features.find((candidate) => {
@@ -413,11 +351,12 @@ function WorldMapComponent(
     onReset,
     immersive = false,
     showResetButton = true,
+    showLabels = true,
     showZoomControls = true,
   }: WorldMapProps,
   ref: React.ForwardedRef<WorldMapHandle>,
 ) {
-  const { theme } = useThemePreference();
+  const theme = useMapTheme();
   const cameraRef = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
   const [isMapReady, setIsMapReady] = useState(false);
@@ -434,12 +373,12 @@ function WorldMapComponent(
     if (bounds) {
       cameraRef.current?.fitBounds(bounds, {
         duration: 450,
-        padding: { top: 96, right: 32, bottom: 112, left: 32 },
+        padding: { top: 96, right: 32, bottom: activeRegionCountryCode ? 112 : 160, left: 32 },
       });
     }
-  }, [effectiveFocusCode, focusTarget, isMapReady]);
+  }, [activeRegionCountryCode, effectiveFocusCode, focusTarget, isMapReady]);
 
-  const mapStyle = useMemo(() => buildBlankMapStyle(theme.colors.mapOcean), [theme.colors.mapOcean]);
+  const oceanPaint = useMemo(() => ({ "background-color": theme.colors.mapOcean }), [theme.colors.mapOcean]);
   const fillColor = useMemo(
     () =>
       buildStatusFillColor(
@@ -578,8 +517,8 @@ function WorldMapComponent(
   );
 
   const highlightedCode = activeRegionCountryCode ?? selectedCode;
-  const selectedFilter = useMemo<FilterSpecification | null>(
-    () => (highlightedCode ? ["==", ["get", "code"], highlightedCode] : null),
+  const selectedFilter = useMemo<FilterSpecification>(
+    () => ["==", ["get", "code"], highlightedCode ?? ""],
     [highlightedCode],
   );
 
@@ -667,7 +606,7 @@ function WorldMapComponent(
         doubleTapZoom={false}
         dragPan
         logo={false}
-        mapStyle={mapStyle}
+        mapStyle={BASE_MAP_STYLE}
         onDidFinishLoadingMap={handleDidFinishLoadingMap}
         onRegionDidChange={handleRegionDidChange}
         ref={mapRef}
@@ -683,6 +622,7 @@ function WorldMapComponent(
           minZoom={MIN_ZOOM}
           ref={cameraRef}
         />
+        <Layer id="ocean" type="background" paint={oceanPaint} />
         <CountrySourceLayers
           dimmed={Boolean(activeRegionGeoJson)}
           fillColor={fillColor}
@@ -691,16 +631,14 @@ function WorldMapComponent(
           mapStrokeColor={theme.colors.mapStroke}
           onPress={handleCountryPress}
         />
-        {activeRegionGeoJson ? (
-          <RegionSourceLayers
-            data={activeRegionGeoJson}
-            fillColor={regionFillColor}
-            isDark={theme.isDark}
-            onPress={handleRegionPress}
-            strokeColor={theme.colors.mapStroke}
-          />
-        ) : null}
-        {visibleLabels.map((label) => (
+        <RegionSourceLayers
+          data={activeRegionGeoJson ?? EMPTY_REGIONS}
+          fillColor={regionFillColor}
+          isDark={theme.isDark}
+          onPress={handleRegionPress}
+          strokeColor={theme.colors.mapStroke}
+        />
+        {showLabels && visibleLabels.map((label) => (
           <MapLabelMarker
             backgroundColor={theme.isDark ? "rgba(16, 26, 36, 0.78)" : "rgba(251, 248, 241, 0.82)"}
             borderColor={theme.isDark ? "rgba(214, 229, 239, 0.25)" : "rgba(122, 134, 143, 0.3)"}
@@ -710,15 +648,13 @@ function WorldMapComponent(
             textColor={theme.colors.text}
           />
         ))}
-        {selectedFilter ? (
-          <Layer
-            filter={selectedFilter}
-            id={SELECTED_COUNTRY_LAYER_ID}
-            paint={selectedPaint}
-            source={SOURCE_ID}
-            type="line"
-          />
-        ) : null}
+        <Layer
+          filter={selectedFilter}
+          id={SELECTED_COUNTRY_LAYER_ID}
+          paint={selectedPaint}
+          source={SOURCE_ID}
+          type="line"
+        />
       </MapLibreMap>
 
       {showResetButton || showZoomControls ? (

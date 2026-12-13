@@ -1,3 +1,4 @@
+import {YearReview} from "../../components/TravelStories";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
@@ -49,12 +50,13 @@ export default function StatsScreen() {
     <SafeAreaView style={[styles.screen, { backgroundColor: theme.colors.background }]} edges={["top"]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
-          <Text style={[styles.title, { color: theme.colors.text }]}>Travel stats</Text>
+          <Text style={[styles.title, { color: theme.colors.text }]}>Insights</Text>
           <Text style={[styles.subtitle, { color: theme.colors.textMuted }]}>
             {stats.totalCountries} tracked destinations and {stats.totalRegions.toLocaleString()} regions worldwide.
           </Text>
         </View>
 
+        <YearReview/>
         <View style={styles.grid}>
           <StatCard
             detail={`${formatPercentage(stats.visitedPercentage)} of tracked destinations`}

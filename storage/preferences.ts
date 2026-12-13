@@ -27,3 +27,9 @@ export async function setThemePreference(value: ThemePreference): Promise<void> 
     throw new Error("Failed to persist theme preference.");
   }
 }
+
+const GOAL_KEY = "world-traveler/destination-goal";
+
+export function getDestinationGoal() {
+  return AsyncStorage.getItem(GOAL_KEY);
+}

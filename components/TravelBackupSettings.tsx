@@ -52,9 +52,9 @@ export function TravelBackupSettings() {
 
   return (
     <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>Travel history</Text>
+      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>History only · unencrypted</Text>
       <Text style={{ color: colors.textMuted }}>
-        Save a backup of your countries and regions or restore one on this device.
+        For older versions. Includes country notes and dates. Excludes journals, plans, photos and collections.
       </Text>
       {backup ? (
         <>

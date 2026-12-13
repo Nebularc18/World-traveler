@@ -1,3 +1,4 @@
+import { AtlasProvider } from "../hooks/useAtlas";
 import { ThemeProvider } from "@react-navigation/native";
 import { SplashScreen, Stack, useNavigationContainerRef } from "expo-router";
 import { StatusBar } from "expo-status-bar";
@@ -43,7 +44,7 @@ function RootNavigation() {
         <StatusBar style={theme.isDark ? "light" : "dark"} />
         <Stack
           screenOptions={{
-            headerShown: false,
+            headerShown: false, animation: "fade_from_bottom",
             contentStyle: { backgroundColor: theme.colors.background },
           }}
         />
@@ -59,7 +60,7 @@ export default function RootLayout() {
       <ThemePreferenceProvider>
         <CountryStatusesProvider>
           <GeostatsSyncProvider>
-            <RootNavigation />
+            <AtlasProvider><RootNavigation /></AtlasProvider>
           </GeostatsSyncProvider>
         </CountryStatusesProvider>
       </ThemePreferenceProvider>

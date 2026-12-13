@@ -4,7 +4,6 @@ import { memo, useCallback, useDeferredValue, useMemo, useRef, useState } from "
 import {
   FlatList,
   Keyboard,
-  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -328,7 +327,7 @@ export default function CountryRegionsScreen() {
               {counts.total > 0 ? ` · ${counts.visited}/${counts.total} ${pluralLower}` : ""}
             </Text>
           </View>
-          {Platform.OS !== "web" && counts.total > 0 ? (
+          {counts.total > 0 ? (
             <Pressable
               accessibilityLabel={`Explore ${country.name} ${pluralLower} on map`}
               accessibilityRole="button"

@@ -182,7 +182,7 @@ export function GeostatsSyncSettings() {
               editable={!busy}
               keyboardType="url"
               onChangeText={setFeedUrl}
-              placeholder="https://example.com/integrations/world-traveler/visited-countries"
+              placeholder="https://example.com/visited-countries"
               placeholderTextColor={colors.textMuted}
               style={[
                 styles.input,
