@@ -59,7 +59,7 @@ export function Globe({
         flex: 1,
         justifyContent: "center",
         alignItems: "center",
-        backgroundColor: theme.isDark ? "#071523" : "#E1EDF5",
+        backgroundColor: c.globeBackground,
       }}
     >
       <View style={{ width: size, height: size }} {...responder.panHandlers}>
@@ -67,9 +67,9 @@ export function Globe({
           <Svg width="100%" height="100%" viewBox="0 0 400 400">
             <Defs>
               <RadialGradient id="depth" cx="37%" cy="28%" r="74%">
-                <Stop offset="0" stopColor="#ffffff" stopOpacity={0.14} />
-                <Stop offset="65%" stopColor="#122640" stopOpacity={0.01} />
-                <Stop offset="1" stopColor="#031427" stopOpacity={0.52} />
+                <Stop offset="0" stopColor={c.globeHighlight} stopOpacity={0.14} />
+                <Stop offset="65%" stopColor={c.cover} stopOpacity={0.01} />
+                <Stop offset="1" stopColor={c.globeShadow} stopOpacity={0.52} />
               </RadialGradient>
             </Defs>
             <Circle cx={200} cy={200} r={191} fill={c.primary} opacity={0.18} />

@@ -11,6 +11,7 @@ import { countries, countriesByCode } from "../data/countries";
 import { Action, Heading, Hint, Panel, kit, TravelCover, useColors } from "./AtlasKit";
 
 export function Ideas({ select }: { select: (code: string) => void }) {
+  const c = useColors();
   const { statuses } = useCountryStatuses();
   const { book, tick } = useAtlas();
   const ideas = useMemo(() => ideasFor(statuses, book.entries), [statuses, book.entries]);
@@ -21,7 +22,7 @@ export function Ideas({ select }: { select: (code: string) => void }) {
     <TravelCover code={country.code}>
       <View
         style={{
-          backgroundColor: "#061c32a3",
+          backgroundColor: c.photoOverlay,
           borderRadius: 24,
           minHeight: 205,
           padding: 20,
@@ -30,7 +31,7 @@ export function Ideas({ select }: { select: (code: string) => void }) {
         }}
       >
         <View style={[kit.row, { justifyContent: "space-between" }]}>
-          <Text style={{ color: "#FFE3B8", fontWeight: "800", letterSpacing: 1.6, fontSize: 11 }}>
+          <Text style={{ color: c.coverAccent, fontWeight: "800", letterSpacing: 1.6, fontSize: 11 }}>
             EXPLORE · {country.continent.toUpperCase()}
           </Text>
           <Pressable
@@ -40,16 +41,16 @@ export function Ideas({ select }: { select: (code: string) => void }) {
               tick();
               show(index + 1);
             }}
-            style={{ padding: 11, backgroundColor: "#ffffff33", borderRadius: 26 }}
+            style={{ padding: 11, backgroundColor: c.coverTrack, borderRadius: 26 }}
           >
-            <Icon name="arrow-right" color="white" size={22} />
+            <Icon name="arrow-right" color={c.onCover} size={22} />
           </Pressable>
         </View>
         <Pressable accessibilityRole="button" onPress={() => select(country.code)} style={{ gap: 6 }}>
-          <Text style={{ color: "white", fontWeight: "800", fontSize: 29 }}>
+          <Text style={{ color: c.onCover, fontWeight: "800", fontSize: 29 }}>
             {getCountryFlag(country.code)} {country.name}
           </Text>
-          <Text style={{ color: "white", fontWeight: "600", fontSize: 15 }}>{reason}</Text>
+          <Text style={{ color: c.onCover, fontWeight: "600", fontSize: 15 }}>{reason}</Text>
         </Pressable>
       </View>
     </TravelCover>
@@ -98,23 +99,25 @@ export function Achievements() {
                 borderRadius: 18,
                 alignItems: "center",
                 gap: 6,
-                backgroundColor: earned ? "#14394b" : c.surface,
+                backgroundColor: earned ? c.cover : c.surface,
               }}
             >
               <View
                 style={{
                   padding: 4,
                   borderRadius: 36,
-                  borderColor: earned ? "#f7d29a" : c.border,
+                  borderColor: earned ? c.coverAccent : c.border,
                   borderWidth: 1,
                 }}
               >
-                <View style={{ borderRadius: 30, padding: 11, backgroundColor: earned ? "#F4CF91" : c.cardAlt }}>
-                  <Icon name={icon} color={earned ? "#62401a" : c.textMuted} size={26} />
+                <View
+                  style={{ borderRadius: 30, padding: 11, backgroundColor: earned ? c.coverAccent : c.cardAlt }}
+                >
+                  <Icon name={icon} color={earned ? c.onCoverAccent : c.textMuted} size={26} />
                 </View>
               </View>
-              <Text style={{ color: earned ? "white" : c.text, fontWeight: "800" }}>{title}</Text>
-              <Text style={{ color: earned ? "#F4CF91" : c.textMuted, fontSize: 12, textAlign: "center" }}>
+              <Text style={{ color: earned ? c.onCover : c.text, fontWeight: "800" }}>{title}</Text>
+              <Text style={{ color: earned ? c.coverAccent : c.textMuted, fontSize: 12, textAlign: "center" }}>
                 {earned ? "✓ " + target : n + " / " + target} {unit}
               </Text>
             </View>
@@ -161,6 +164,7 @@ export function Dashboard() {
 }
 
 export function YearReview() {
+  const c = useColors();
   const { statuses, visitDates } = useCountryStatuses();
   const { book } = useAtlas();
   const router = useRouter();
@@ -184,16 +188,19 @@ export function YearReview() {
             ))}
           </ScrollView>
           <TravelCover code={review.places[0]?.code ?? journal[0]?.codes[0] ?? "IS"} photo={photo}>
-            <View style={{ padding: 20, gap: 12, backgroundColor: "#081c31a6", borderRadius: 22 }}>
-              <Text style={{ fontSize: 13, letterSpacing: 2, color: "#FEDBAA", fontWeight: "800" }}>
+            <View style={{ padding: 20, gap: 12, backgroundColor: c.photoOverlay, borderRadius: 22 }}>
+              <Text style={{ fontSize: 13, letterSpacing: 2, color: c.coverAccent, fontWeight: "800" }}>
                 YOUR YEAR IN REVIEW
               </Text>
-              <Text style={{ color: "white", fontSize: 44, fontWeight: "800" }}>{year}</Text>
-              <Text style={{ color: "white", fontSize: 18, fontWeight: "700" }}>
-                {review.places.length} {review.places.length===1?"destination":"destinations"} · {review.first} new
+              <Text style={{ color: c.onCover, fontSize: 44, fontWeight: "800" }}>{year}</Text>
+              <Text style={{ color: c.onCover, fontSize: 18, fontWeight: "700" }}>
+                {review.places.length} {review.places.length === 1 ? "destination" : "destinations"} ·{" "}
+                {review.first} new
               </Text>
-              <Text style={{ color: "white" }}>
-                {review.visits} dated {review.visits===1?"visit":"visits"} · {review.continents} {review.continents===1?"continent":"continents"} · {journal.length} {journal.length===1?"memory":"memories"}
+              <Text style={{ color: c.onCover }}>
+                {review.visits} dated {review.visits === 1 ? "visit" : "visits"} · {review.continents}{" "}
+                {review.continents === 1 ? "continent" : "continents"} · {journal.length}{" "}
+                {journal.length === 1 ? "memory" : "memories"}
               </Text>
               {!!review.places.length && (
                 <Text style={{ fontSize: 23 }}>
@@ -201,7 +208,7 @@ export function YearReview() {
                 </Text>
               )}
               {!!review.legs && (
-                <Text style={{ color: "white" }}>≈ {review.km.toLocaleString()} km between dated stops</Text>
+                <Text style={{ color: c.onCover }}>≈ {review.km.toLocaleString()} km between dated stops</Text>
               )}
               {!!review.visits && (
                 <Action
@@ -216,7 +223,7 @@ export function YearReview() {
                   accessibilityRole="button"
                   onPress={() => router.push({ pathname: "/entry", params: { id: e.id } })}
                 >
-                  <Text style={{ color: "white", fontWeight: "700", paddingVertical: 6 }}>
+                  <Text style={{ color: c.onCover, fontWeight: "700", paddingVertical: 6 }}>
                     ↗ {e.title} · {countriesByCode[e.codes[0]].name}
                   </Text>
                 </Pressable>

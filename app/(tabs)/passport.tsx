@@ -1,3 +1,4 @@
+import type { ThemeColors } from "../../theme/types";
 import { Achievements, Dashboard } from "../../components/TravelStories";
 import { EntryDeck } from "../../components/AtlasKit";
 import { CountrySeal } from "../../components/CountrySeal";
@@ -30,6 +31,7 @@ export default function PassportScreen() {
   const {
     theme: { colors },
   } = useThemePreference();
+  const s = useMemo(() => passportStyles(colors), [colors]);
   const { statuses, visitDates, territoryParents, loadState } = useCountryStatuses();
   const router = useRouter();
   const columns = useWindowDimensions().width >= 630 ? 3 : 2;
@@ -69,16 +71,16 @@ export default function PassportScreen() {
               <Text style={[s.title, { color: colors.text }]}>My passport</Text>
               <View style={s.cover}>
                 <View style={s.seal}>
-                  <Icon name="earth" size={176} color="#ffffff12" />
+                  <Icon name="earth" size={176} color={colors.onCover} style={{ opacity: 0.07 }} />
                 </View>
                 <View style={s.row}>
-                  <Text style={s.gold}>{goal ? "MY GOAL" : "NEXT MILESTONE"}</Text>
+                  <Text style={s.eyebrow}>{goal ? "MY GOAL" : "NEXT MILESTONE"}</Text>
                   <Pressable
                     accessibilityRole="button"
                     onPress={() => setDraft(draft === null ? String(target) : null)}
                     style={s.edit}
                   >
-                    <Text style={s.white}>{draft !== null ? "Cancel" : goal ? "Edit goal" : "Set goal"}</Text>
+                    <Text style={s.coverText}>{draft !== null ? "Cancel" : goal ? "Edit goal" : "Set goal"}</Text>
                   </Pressable>
                 </View>
                 <Text style={s.number}>
@@ -91,13 +93,13 @@ export default function PassportScreen() {
                 <View style={s.track}>
                   <View style={[s.fill, { width: `${Math.min(100, (count / target) * 100)}%` }]} />
                 </View>
-                <Text style={s.white}>
+                <Text style={s.coverText}>
                   {count >= target ? "Milestone reached!" : `${target - count} to go`} ·{" "}
                   {stats.visitedContinentCount} of {stats.totalContinents} continents
                 </Text>
                 {draft !== null && (
                   <>
-                    <Text style={s.white}>Lifetime goal · 1 to {total} destinations</Text>
+                    <Text style={s.coverText}>Lifetime goal · 1 to {total} destinations</Text>
                     <View style={s.row}>
                       <TextInput
                         accessibilityLabel="Lifetime destination goal"
@@ -115,18 +117,18 @@ export default function PassportScreen() {
                         style={[s.button, { opacity: valid ? 1 : 0.5 }]}
                         onPress={() => void submit(valid)}
                       >
-                        <Text style={s.bold}>Save goal</Text>
+                        <Text style={[s.bold, { color: colors.onCoverAccent }]}>Save goal</Text>
                       </Pressable>
                     </View>
                     {goal !== null && (
                       <Pressable disabled={saving} accessibilityRole="button" onPress={() => void submit(null)}>
-                        <Text style={s.white}>Use automatic milestones</Text>
+                        <Text style={s.coverText}>Use automatic milestones</Text>
                       </Pressable>
                     )}
                   </>
                 )}
                 {!!error && (
-                  <Text accessibilityRole="alert" style={s.white}>
+                  <Text accessibilityRole="alert" style={s.coverText}>
                     {error}
                   </Text>
                 )}
@@ -221,34 +223,42 @@ export default function PassportScreen() {
   );
 }
 
-const s = StyleSheet.create({
-  header: { padding: 6, gap: 14, marginBottom: 8 },
-  title: { fontSize: 34, fontWeight: "800", letterSpacing: -1 },
-  cover: { backgroundColor: "#12364C", borderRadius: 24, padding: 20, gap: 12, overflow: "hidden" },
-  seal: { position: "absolute", right: -25, bottom: -35 },
-  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-  edit: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 18, backgroundColor: "#ffffff20" },
-  gold: { color: "#F8D298", letterSpacing: 1.6, fontSize: 11, fontWeight: "800" },
-  white: { color: "#F1F7FB", fontWeight: "600" },
-  number: { color: "white", fontSize: 44, fontWeight: "800" },
-  of: { fontSize: 17, fontWeight: "500" },
-  track: { backgroundColor: "#ffffff32", height: 7, borderRadius: 5 },
-  fill: { backgroundColor: "#EEC384", height: 7, borderRadius: 5 },
-  input: { flex: 1, backgroundColor: "white", color: "#12364C", padding: 12, borderRadius: 12, fontSize: 16 },
-  button: { backgroundColor: "#F8D298", padding: 14, borderRadius: 12 },
-  bold: { fontSize: 15, fontWeight: "700" },
-  heading: { fontSize: 22, fontWeight: "700" },
-  chip: { borderRadius: 24, paddingVertical: 12, paddingHorizontal: 17 },
-  empty: { alignItems: "center", gap: 12, padding: 28, borderRadius: 22 },
-  stamp: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 7,
-    padding: 12,
-    borderRadius: 22,
-    borderWidth: 1.5,
-    borderStyle: "dashed",
-  },
-  code: { fontSize: 10, fontWeight: "800", letterSpacing: 1.4 },
-});
+const passportStyles = (colors: ThemeColors) =>
+  StyleSheet.create({
+    header: { padding: 6, gap: 14, marginBottom: 8 },
+    title: { fontSize: 34, fontWeight: "800", letterSpacing: -1 },
+    cover: { backgroundColor: colors.cover, borderRadius: 24, padding: 20, gap: 12, overflow: "hidden" },
+    seal: { position: "absolute", right: -25, bottom: -35 },
+    row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
+    edit: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: 18, backgroundColor: colors.coverOverlay },
+    eyebrow: { color: colors.coverAccent, letterSpacing: 1.6, fontSize: 11, fontWeight: "800" },
+    coverText: { color: colors.onCover, fontWeight: "600" },
+    number: { color: colors.onCover, fontSize: 44, fontWeight: "800" },
+    of: { fontSize: 17, fontWeight: "500" },
+    track: { backgroundColor: colors.coverTrack, height: 7, borderRadius: 5 },
+    fill: { backgroundColor: colors.coverAccent, height: 7, borderRadius: 5 },
+    input: {
+      flex: 1,
+      backgroundColor: colors.surface,
+      color: colors.text,
+      padding: 12,
+      borderRadius: 12,
+      fontSize: 16,
+    },
+    button: { backgroundColor: colors.coverAccent, padding: 14, borderRadius: 12 },
+    bold: { fontSize: 15, fontWeight: "700" },
+    heading: { fontSize: 22, fontWeight: "700" },
+    chip: { borderRadius: 24, paddingVertical: 12, paddingHorizontal: 17 },
+    empty: { alignItems: "center", gap: 12, padding: 28, borderRadius: 22 },
+    stamp: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      gap: 7,
+      padding: 12,
+      borderRadius: 22,
+      borderWidth: 1.5,
+      borderStyle: "dashed",
+    },
+    code: { fontSize: 10, fontWeight: "800", letterSpacing: 1.4 },
+  });

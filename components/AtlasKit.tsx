@@ -28,6 +28,7 @@ const photos: Record<string, number> = {
   AR: require("../assets/collections/AR.jpg"),
 };
 export function TravelCover({ code, photo, children }: { code: string; photo?: string; children: ReactNode }) {
+  const c = useColors();
   const source = photo ? { uri: photo } : photos[code];
   if (source)
     return (
@@ -36,9 +37,9 @@ export function TravelCover({ code, photo, children }: { code: string; photo?: s
       </ImageBackground>
     );
   return (
-    <View style={{ backgroundColor: "#246477", overflow: "hidden", borderRadius: 20 }}>
+    <View style={{ backgroundColor: c.cover, overflow: "hidden", borderRadius: 20 }}>
       <View pointerEvents="none" style={{ position: "absolute", right: 48, top: 32, transform: [{ scale: 3.5 }] }}>
-        <CountrySeal code={code} ink="#FFFFFF" />
+        <CountrySeal code={code} ink={c.onCover} />
       </View>
       {children}
     </View>
@@ -182,21 +183,21 @@ export function EntryDeck({ kind }: { kind: Entry["kind"] }) {
             <TravelCover code={e.codes[0]} photo={e.photos[0]}>
               <View
                 style={{
-                  backgroundColor: "#061c32a6",
+                  backgroundColor: c.photoOverlay,
                   padding: 18,
                   gap: 6,
                   minHeight: 128,
                   justifyContent: "flex-end",
                 }}
               >
-                <Text style={{ color: "#ffe1ac", fontWeight: "700" }}>
+                <Text style={{ color: c.coverAccent, fontWeight: "700" }}>
                   {detail}
                   {plan && e.tasks.length
                     ? ` · ${e.tasks.filter((t) => t.done).length}/${e.tasks.length} ready`
                     : ""}
                 </Text>
-                <Text style={{ color: "white", fontSize: 23, fontWeight: "800" }}>{e.title}</Text>
-                <Text numberOfLines={1} style={{ color: "white" }}>
+                <Text style={{ color: c.onCover, fontSize: 23, fontWeight: "800" }}>{e.title}</Text>
+                <Text numberOfLines={1} style={{ color: c.onCover }}>
                   {e.codes.map((code) => getCountryFlag(code) + " " + countriesByCode[code].name).join("  ·  ")}
                 </Text>
               </View>

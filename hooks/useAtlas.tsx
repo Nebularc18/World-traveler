@@ -12,9 +12,30 @@ import { selectionAsync } from "expo-haptics";
 import { mergeAtlas, initialAtlas, parseAtlas, palettes, type Atlas } from "../utils/atlas";
 import { readFile, updateLibrary, saveCopy } from "../storage/atlasFiles";
 import { getDestinationGoal } from "../storage/preferences";
-import { encryptArchive } from "../storage/archives";
+import { decryptArchive, encryptArchive, recoveryKey } from "../storage/archives";
 import { useCountryStatuses } from "./useCountryStatuses";
 import { useThemePreference } from "./useThemePreference";
+
+async function readLibrary() {
+  const raw = await readFile("atlas");
+  return raw === null
+    ? { ...initialAtlas, goal: Number(await getDestinationGoal()) || null }
+    : parseAtlas(JSON.parse(raw));
+}
+
+async function readLocalCopy(name: "latest" | "previous") {
+  const file = await readFile(name);
+  return file ? decryptArchive(file) : null;
+}
+
+export function useArchive() {
+  const { readHistory } = useCountryStatuses();
+  const createArchive = useCallback(async () => {
+    const latest = await readLibrary();
+    return encryptArchive(await readHistory(), latest);
+  }, [readHistory]);
+  return { createArchive, readLocalCopy, decryptArchive, recoveryKey };
+}
 
 function useAtlasState() {
   const [book, setBook] = useState(initialAtlas);
@@ -29,11 +50,7 @@ function useAtlasState() {
   useEffect(() => {
     let live = true;
     (async () => {
-      const raw = await readFile("atlas");
-      const value =
-        raw === null
-          ? { ...initialAtlas, goal: Number(await getDestinationGoal()) || null }
-          : parseAtlas(JSON.parse(raw));
+      const value = await readLibrary();
       if (live) {
         ref.current = value;
         setBook(value);
@@ -88,8 +105,7 @@ function useAtlasState() {
     const timer = setTimeout(() => {
       copies.current = copies.current
         .then(async () => {
-          const raw = await readFile("atlas");
-          const latest = raw === null ? book : parseAtlas(JSON.parse(raw));
+          const latest = await readLibrary();
           const history = await readHistory();
           if (
             !Object.keys(history.statuses).length &&

@@ -81,8 +81,8 @@ export default function DiscoverScreen() {
                   onPress={() => setExpanded(open ? null : i)}
                 >
                   <ImageBackground source={photos[i]} style={s.cover}>
-                    <View style={s.badge}>
-                      <Text style={s.badgeText}>
+                    <View style={[s.badge, { backgroundColor: colors.photoBadge }]}>
+                      <Text style={[s.badgeText, { color: colors.onCover }]}>
                         {visited.length === codes.length
                           ? "✓ Complete"
                           : `${visited.length} / ${codes.length} visited`}
@@ -155,7 +155,7 @@ const s = StyleSheet.create({
   card: { borderRadius: 22, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", padding: 16, gap: 10 },
   cover: { aspectRatio: 2.45, padding: 14, alignItems: "flex-end" },
-  badge: { backgroundColor: "rgba(8,28,44,0.86)", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7 },
-  badgeText: { color: "white", fontWeight: "700", fontSize: 13 },
+  badge: { borderRadius: 20, paddingHorizontal: 12, paddingVertical: 7 },
+  badgeText: { fontWeight: "700", fontSize: 13 },
   shuffle: { padding: 12, borderRadius: 24 },
 });

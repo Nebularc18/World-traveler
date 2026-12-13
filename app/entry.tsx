@@ -302,7 +302,7 @@ function Editor({ initial, kind, code }: { initial?: Entry; kind: Entry["kind"];
         )}
       </ScrollView>
       <Modal visible={!!photo} onRequestClose={() => view(null)}>
-        <SafeAreaView style={{ flex: 1, backgroundColor: "#081623" }}>
+        <SafeAreaView style={{ flex: 1, backgroundColor: c.cover }}>
           {photo && <Image source={{ uri: photo }} resizeMode="contain" style={{ flex: 1 }} />}
           <Action label="Close" onPress={() => view(null)} />
         </SafeAreaView>

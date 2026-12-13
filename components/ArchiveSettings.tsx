@@ -1,17 +1,16 @@
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Platform, Text, View } from "react-native";
-import { useAtlas } from "../hooks/useAtlas";
+import { useArchive, useAtlas } from "../hooks/useAtlas";
 import { useCountryStatuses } from "../hooks/useCountryStatuses";
-import { parseAtlas, archiveLimit } from "../utils/atlas";
+import { archiveLimit } from "../utils/atlas";
 import { exportBackupFile, pickBackupFile } from "../utils/backupFiles";
-import { decryptArchive, encryptArchive, recoveryKey } from "../storage/archives";
-import { readFile } from "../storage/atlasFiles";
 import { Action, Field, Heading, Hint, kit, Panel, useColors } from "./AtlasKit";
 
 export function ArchiveSettings() {
-  const { book, state, backup, restore } = useAtlas();
-  const { loadState, readHistory, restoreHistory } = useCountryStatuses();
+  const { state, backup, restore } = useAtlas();
+  const { createArchive, readLocalCopy, decryptArchive, recoveryKey } = useArchive();
+  const { loadState, restoreHistory } = useCountryStatuses();
   const [busy, working] = useState(false);
   const [message, tell] = useState("");
   const [key, reveal] = useState("");
@@ -41,14 +40,14 @@ export function ArchiveSettings() {
       working(false);
     }
   }
-  function local(name: string) {
+  function local(name: "latest" | "previous") {
     void run(async () => {
-      const file = await readFile(name);
+      const file = await readLocalCopy(name);
       if (!file) {
         tell("No copy available for this period yet.");
         return;
       }
-      preview(await decryptArchive(file));
+      preview(file);
       reveal("");
       enter("");
       showImport(false);
@@ -117,9 +116,7 @@ export function ArchiveSettings() {
               disabled={busy || !ready}
               onPress={() =>
                 void run(async () => {
-                  const raw = await readFile("atlas");
-                  const latest = raw === null ? book : parseAtlas(JSON.parse(raw));
-                  await exportBackupFile(await encryptArchive(await readHistory(), latest), true);
+                  await exportBackupFile(await createArchive(), true);
                   tell("Keep your recovery key separately from the file.");
                 })
               }
