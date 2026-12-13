@@ -122,3 +122,52 @@ test("encrypted archives round-trip with a separate recovery key and reject alte
   damaged.data = damaged.data.slice(0, 50) + (damaged.data[50] === "x" ? "y" : "x") + damaged.data.slice(51);
   await assert.rejects(decryptArchive(JSON.stringify(damaged)));
 });
+
+function openTabs() {
+  const { IDBFactory } = require("fake-indexeddb");
+  const indexedDB = new IDBFactory();
+  const open = () => loadTypeScript(require.resolve("../storage/atlasFiles.web.ts"), {}, { indexedDB });
+  return [open(), open()];
+}
+test("concurrent browser changes preserve entries and preferences, and failed edits roll back", async () => {
+  const [a, b] = openTabs();
+  const change = (patch) => (raw) => JSON.stringify({ ...(raw ? JSON.parse(raw) : initialAtlas), ...patch });
+  await Promise.all([a.updateLibrary(change({ entries: [entry] })), b.updateLibrary(change({ goal: 25 }))]);
+  await assert.rejects(
+    a.updateLibrary(() => {
+      throw Error("invalid");
+    }),
+    /invalid/,
+  );
+  assert.deepEqual(JSON.parse(await b.readFile("atlas")), atlas);
+});
+test("tabs racing to create a recovery key both return the key that was committed", async () => {
+  const [a, b] = openTabs();
+  const [first, second] = await Promise.all([a.writeKey("a"), b.writeKey("b")]);
+  assert.equal(first, second);
+  assert.equal(await b.readKey(), first);
+});
+test("rotating and retrying an automatic backup keeps the preceding active day", async () => {
+  const [a, b] = openTabs();
+  const old = JSON.stringify({ day: "2026-03-01", data: "first" });
+  const today = JSON.stringify({ day: "2026-03-05", data: "second" });
+  await a.saveCopy(old);
+  await Promise.all([a.saveCopy(today), b.saveCopy(today)]);
+  await b.saveCopy(today);
+  assert.equal(await a.readFile("previous"), old);
+  assert.equal(await b.readFile("latest"), today);
+});
+test("map settings hide wishlist regions without changing saved data", () => {
+  const { visibleMapStatuses } = loadTypeScript(require.resolve("../utils/mapFill.ts"));
+  const regions = { "US-CA": "wishlisted", "US-NY": "visited" };
+  assert.deepEqual(visibleMapStatuses(regions, false), { "US-NY": "visited" });
+  assert.deepEqual(visibleMapStatuses(regions, true), { "US-CA": "wishlisted", "US-NY": "visited" });
+});
+test("map labels use country or region names at the appropriate zoom", () => {
+  const { visibleMapLabels } = loadTypeScript(require.resolve("../utils/mapLabels.ts"));
+  const bounds = [-125, 25, -67, 50];
+  assert.deepEqual(visibleMapLabels(null, bounds, 1), []);
+  assert.ok(visibleMapLabels(null, bounds, 4).some((label) => label.code === "US"));
+  assert.deepEqual(visibleMapLabels("US", bounds, 2), []);
+  assert.ok(visibleMapLabels("US", bounds, 6).some((label) => label.name === "California"));
+});

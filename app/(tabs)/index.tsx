@@ -21,6 +21,7 @@ import { useCountryStatuses } from "../../hooks/useCountryStatuses";
 import { useThemePreference } from "../../hooks/useThemePreference";
 import { getCountryByCode, getCountryStatusLabel } from "../../utils/countryHelpers";
 import { countCountryRegions } from "../../utils/regionStatusChange";
+import { visibleMapStatuses } from "../../utils/mapFill";
 import { getVisitYears, statusesAsOfYear } from "../../utils/visitTimeline";
 
 export default function MapScreen() {
@@ -77,13 +78,8 @@ export default function MapScreen() {
     }, 1450);
     return () => clearTimeout(timer);
   }, [playing, focused, effectiveTimelineYear, isBrowsing, selectedCode, activeRegionCountryCode, visitYears]);
-  const visibleStatuses = useMemo(
-    () =>
-      book.wishlist
-        ? statuses
-        : Object.fromEntries(Object.entries(statuses).filter(([, v]) => v !== "wishlisted")),
-    [statuses, book.wishlist],
-  );
+  const visibleStatuses = useMemo(() => visibleMapStatuses(statuses, book.wishlist), [statuses, book.wishlist]);
+  const visibleRegions = useMemo(() => visibleMapStatuses(regionStatuses, book.wishlist), [regionStatuses, book.wishlist]);
   const displayedStatuses = useMemo(
     () =>
       effectiveTimelineYear !== null
@@ -255,7 +251,7 @@ export default function MapScreen() {
                 onCountryPress={selectMapCountry}
                 onRegionPress={handleRegionPress}
                 onReset={clearMapFocus}
-                regionStatuses={regionStatuses}
+                regionStatuses={visibleRegions}
                 selectedCode={selectedCode ?? focusTarget?.code ?? null}
                 statuses={displayedStatuses}
               />

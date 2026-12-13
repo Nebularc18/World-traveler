@@ -3,7 +3,7 @@ import { useCallback, useState } from "react";
 import { Platform, Text, View } from "react-native";
 import { useAtlas } from "../hooks/useAtlas";
 import { useCountryStatuses } from "../hooks/useCountryStatuses";
-import { archiveLimit } from "../utils/atlas";
+import { parseAtlas, archiveLimit } from "../utils/atlas";
 import { exportBackupFile, pickBackupFile } from "../utils/backupFiles";
 import { decryptArchive, encryptArchive, recoveryKey } from "../storage/archives";
 import { readFile } from "../storage/atlasFiles";
@@ -117,7 +117,9 @@ export function ArchiveSettings() {
               disabled={busy || !ready}
               onPress={() =>
                 void run(async () => {
-                  await exportBackupFile(await encryptArchive(await readHistory(), book), true);
+                  const raw = await readFile("atlas");
+                  const latest = raw === null ? book : parseAtlas(JSON.parse(raw));
+                  await exportBackupFile(await encryptArchive(await readHistory(), latest), true);
                   tell("Keep your recovery key separately from the file.");
                 })
               }

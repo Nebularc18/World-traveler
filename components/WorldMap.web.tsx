@@ -1,5 +1,5 @@
 import Icon from "@expo/vector-icons/MaterialCommunityIcons";
-import { Map as LibreMap, type GeoJSONSource } from "maplibre-gl";
+import { Map as LibreMap, Marker, type GeoJSONSource } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { memo, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -9,6 +9,7 @@ import { WORLD_MAP_GEOJSON } from "../data/worldMap";
 import { WORLD_COUNTRY_BOUNDS } from "../data/worldMapMeta";
 import { useMapTheme } from "../hooks/useAtlas";
 import type { CountryStatusMap, RegionStatusMap } from "../theme/types";
+import { visibleMapLabels } from "../utils/mapLabels";
 import { buildStatusFillColor } from "../utils/mapFill";
 
 export interface WorldMapHandle {
@@ -52,6 +53,7 @@ export const WorldMap = memo(function WorldMap({
   focusTarget,
   onReset,
   showResetButton = true,
+  showLabels = true,
 }: WorldMapProps) {
   const theme = useMapTheme();
   const { colors } = theme;
@@ -155,6 +157,48 @@ export const WorldMap = memo(function WorldMap({
     });
     return () => subscription.unsubscribe();
   }, [map, activeRegionCountryCode, onCountryPress, onRegionPress]);
+
+  useEffect(() => {
+    if (!map || !showLabels) return;
+    const markers = new Map<string, Marker>();
+    function refresh() {
+      if (!map) return;
+      const bounds = map.getBounds();
+      const labels = visibleMapLabels(
+        activeRegionCountryCode,
+        [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()],
+        map.getZoom(),
+      );
+      const visible = new Set(labels.map((label) => label.code));
+      for (const [code, marker] of markers) {
+        if (!visible.has(code)) {
+          marker.remove();
+          markers.delete(code);
+        }
+      }
+      for (const label of labels) {
+        if (markers.has(label.code)) continue;
+        const element = document.createElement("span");
+        element.textContent = label.name;
+        Object.assign(element.style, {
+          pointerEvents: "none",
+          whiteSpace: "nowrap",
+          fontSize: "12px",
+          padding: "2px 6px",
+          borderRadius: "10px",
+          color: colors.text,
+          backgroundColor: colors.surface,
+        });
+        markers.set(label.code, new Marker({ element }).setLngLat(label.lngLat).addTo(map));
+      }
+    }
+    refresh();
+    const subscription = map.on("moveend", refresh);
+    return () => {
+      subscription.unsubscribe();
+      markers.forEach((marker) => marker.remove());
+    };
+  }, [map, showLabels, activeRegionCountryCode, colors]);
 
   useEffect(() => {
     if (!map || !focusTarget) return;

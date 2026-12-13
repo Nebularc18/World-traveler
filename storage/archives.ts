@@ -12,8 +12,7 @@ export function recoveryKey() {
       const stored = await readKey();
       if (stored) return stored;
       const value = await (await AESEncryptionKey.generate()).encoded("hex");
-      await writeKey(value);
-      return value;
+      return writeKey(value);
     })().catch((error) => {
       pending = undefined;
       throw error;
@@ -22,15 +21,20 @@ export function recoveryKey() {
 }
 export async function encryptArchive(history: TravelHistory, atlas: Atlas) {
   const key = await AESEncryptionKey.import(await recoveryKey(), "hex");
+  const created = new Date().toISOString();
   const payload = new TextEncoder().encode(
     JSON.stringify({
       history: JSON.parse(serializeTravelBackup({ ...history, homeCountry: history.homeCountry ?? undefined })),
       atlas,
-      created: new Date().toISOString(),
+      created,
     }),
   );
   const sealed = await aesEncryptAsync(payload, key);
-  const text = JSON.stringify({ format: "world-traveler-aes-v1", data: await sealed.combined("base64") });
+  const text = JSON.stringify({
+    format: "world-traveler-aes-v1",
+    day: created.slice(0, 10),
+    data: await sealed.combined("base64"),
+  });
   if (text.length > archiveLimit) throw Error("Archive too large");
   return text;
 }

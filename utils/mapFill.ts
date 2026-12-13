@@ -56,3 +56,7 @@ export function buildStatusFillColor(
     ? (expression as DataDrivenPropertyValueSpecification<string>)
     : colors.unmarked;
 }
+
+export function visibleMapStatuses<T extends string>(statuses: Partial<Record<string,T>>, wishlist: boolean) {
+  return wishlist ? statuses : Object.fromEntries(Object.entries(statuses).filter(([, value]) => value !== "wishlisted"));
+}

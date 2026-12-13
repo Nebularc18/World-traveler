@@ -22,13 +22,12 @@ import { getCountryRegionsGeoJson, type RegionFeatureProperties } from "../data/
 import { WORLD_MAP_GEOJSON } from "../data/worldMap";
 import {
   WORLD_COUNTRY_BOUNDS,
-  WORLD_COUNTRY_LABEL_POINTS,
   type PrecomputedMapLabelPoint,
 } from "../data/worldMapMeta";
 import { useMapTheme } from "../hooks/useAtlas";
 import type { CountryStatusMap, RegionStatusMap } from "../theme/types";
 import { buildStatusFillColor } from "../utils/mapFill";
-import { getCountryMapBounds, getGeometryLabelPoint } from "../utils/countryMapBounds";
+import { COUNTRY_LABEL_MIN_ZOOM, visibleMapLabels } from "../utils/mapLabels";
 
 interface WorldMapProps {
   selectedCode: string | null;
@@ -63,9 +62,6 @@ const SELECTED_COUNTRY_LAYER_ID = "selected-country-stroke";
 const REGION_SOURCE_ID = "country-regions";
 const REGION_FILL_LAYER_ID = "region-fills";
 const REGION_STROKE_LAYER_ID = "region-strokes";
-const COUNTRY_LABEL_MIN_ZOOM = 1.8;
-const REGION_LABEL_MIN_ZOOM = 2.2;
-const MAX_VISIBLE_LABELS = 24;
 const COUNTRY_HITBOX = { top: 12, right: 12, bottom: 12, left: 12 } as const;
 const REGION_HITBOX = { top: 10, right: 10, bottom: 10, left: 10 } as const;
 const INITIAL_VIEW_STATE = {
@@ -120,7 +116,6 @@ const SELECTED_LINE_WIDTH: DataDrivenPropertyValueSpecification<number> = [
   4,
 ];
 const EMPTY_LABELS: readonly PrecomputedMapLabelPoint[] = [];
-const REGION_LABEL_POINTS_CACHE = new Map<string, MapLabelPoint[]>();
 
 type MapLabelPoint = PrecomputedMapLabelPoint;
 
@@ -134,39 +129,6 @@ function labelsEqual(left: readonly MapLabelPoint[], right: readonly MapLabelPoi
     }
   }
   return true;
-}
-
-function selectVisibleLabels(
-  candidates: readonly MapLabelPoint[],
-  bounds: LngLatBounds,
-  zoom: number,
-): MapLabelPoint[] {
-  const [west, south, east, north] = bounds;
-  const minLngGap = 34 / Math.pow(2, zoom);
-  const minLatGap = 16 / Math.pow(2, zoom);
-  const selected: MapLabelPoint[] = [];
-
-  for (const candidate of candidates) {
-    const [lng, lat] = candidate.lngLat;
-    const inLongitude = west <= east ? lng >= west && lng <= east : lng >= west || lng <= east;
-    if (!inLongitude || lat < south || lat > north) {
-      continue;
-    }
-    const overlaps = selected.some(
-      (existing) =>
-        Math.abs(existing.lngLat[0] - lng) < minLngGap &&
-        Math.abs(existing.lngLat[1] - lat) < minLatGap,
-    );
-    if (overlaps) {
-      continue;
-    }
-    selected.push(candidate);
-    if (selected.length >= MAX_VISIBLE_LABELS) {
-      break;
-    }
-  }
-
-  return selected;
 }
 
 // Keep the native style and layers alive. Replacing the style on a theme change
@@ -410,46 +372,10 @@ function WorldMapComponent(
     [activeRegionCountryCode],
   );
 
-  const activeRegionLabelPoints = useMemo<MapLabelPoint[]>(() => {
-    if (!activeRegionCountryCode || !activeRegionGeoJson) {
-      return [];
-    }
-    const cached = REGION_LABEL_POINTS_CACHE.get(activeRegionCountryCode);
-    if (cached) {
-      return cached;
-    }
-    const points = activeRegionGeoJson.features
-      .flatMap((feature) => {
-        const lngLat = getGeometryLabelPoint(feature.properties.code, feature.geometry);
-        if (!lngLat) {
-          return [];
-        }
-        const bounds = getCountryMapBounds(feature.properties.code, feature.geometry);
-        const priority = bounds ? Math.abs((bounds[2] - bounds[0]) * (bounds[3] - bounds[1])) : 0;
-        return [{ code: feature.properties.code, name: feature.properties.name, lngLat, priority }];
-      })
-      .sort((left, right) => right.priority - left.priority);
-    REGION_LABEL_POINTS_CACHE.set(activeRegionCountryCode, points);
-    return points;
-  }, [activeRegionCountryCode, activeRegionGeoJson]);
-
   const computeVisibleLabels = useCallback(
-    (vp: { zoom: number; bounds: LngLatBounds } | null): readonly MapLabelPoint[] => {
-      if (!vp) {
-        return EMPTY_LABELS;
-      }
-      if (activeRegionGeoJson) {
-        if (vp.zoom < REGION_LABEL_MIN_ZOOM) {
-          return EMPTY_LABELS;
-        }
-        return selectVisibleLabels(activeRegionLabelPoints, vp.bounds, vp.zoom);
-      }
-      if (vp.zoom < COUNTRY_LABEL_MIN_ZOOM) {
-        return EMPTY_LABELS;
-      }
-      return selectVisibleLabels(WORLD_COUNTRY_LABEL_POINTS, vp.bounds, vp.zoom);
-    },
-    [activeRegionGeoJson, activeRegionLabelPoints],
+    (vp: { zoom: number; bounds: LngLatBounds } | null) =>
+      vp ? visibleMapLabels(activeRegionCountryCode, vp.bounds, vp.zoom) : EMPTY_LABELS,
+    [activeRegionCountryCode],
   );
 
   useEffect(() => {
