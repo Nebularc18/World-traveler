@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMemo, useState } from "react";
-import { Keyboard, Platform, StyleSheet } from "react-native";
+import { Keyboard, StyleSheet } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { CountryInfoSheet } from "../components/CountryInfoSheet";
@@ -27,12 +27,14 @@ export default function CountriesScreen() {
       ? filter
       : "all";
   const { isHydrated, theme } = useThemePreference();
-  const { loadState, statuses, regionStatuses, visitDates, territoryParents, setCountryStatus } = useCountryStatuses();
+  const { loadState, statuses, regionStatuses, visitDates, territoryParents, setCountryStatus } =
+    useCountryStatuses();
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
   const selectedCountry = getCountryByCode(selectedCode);
-  const countedTravel = useMemo(() => counted === "1"
-    ? projectTerritoryCounts(countries, statuses, territoryParents)
-    : null, [counted, statuses, territoryParents]);
+  const countedTravel = useMemo(
+    () => (counted === "1" ? projectTerritoryCounts(countries, statuses, territoryParents) : null),
+    [counted, statuses, territoryParents],
+  );
 
   function goBack() {
     Keyboard.dismiss();
@@ -72,7 +74,7 @@ export default function CountriesScreen() {
           onSelectTerritory={setSelectedCode}
           onClose={() => setSelectedCode(null)}
           onExploreRegionsOnMap={
-            Platform.OS !== "web" && hasRegionPolygons(selectedCountry.code)
+            hasRegionPolygons(selectedCountry.code)
               ? () => {
                   const code = selectedCountry.code;
                   setSelectedCode(null);
@@ -86,14 +88,10 @@ export default function CountriesScreen() {
             router.push({ pathname: "/country/[code]", params: { code } });
           }}
           onSelectStatus={(status) => setCountryStatus(selectedCountry.code, status)}
-          onShowOnMap={
-            Platform.OS === "web"
-              ? undefined
-              : () => {
-                  setSelectedCode(null);
-                  router.dismissTo({ pathname: "/", params: { mapCountry: selectedCountry.code } });
-                }
-          }
+          onShowOnMap={() => {
+            setSelectedCode(null);
+            router.dismissTo({ pathname: "/", params: { mapCountry: selectedCountry.code } });
+          }}
           regionStatuses={regionStatuses}
           status={statuses[selectedCountry.code] ?? "unmarked"}
         />

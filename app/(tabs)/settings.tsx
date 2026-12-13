@@ -1,3 +1,5 @@
+import {MapPreferences} from "../../components/MapPreferences";
+import {ArchiveSettings} from "../../components/ArchiveSettings";
 import { useCallback, useRef, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -71,6 +73,8 @@ export default function SettingsScreen() {
         {themeError ? (
           <Text style={[styles.errorText, { color: theme.colors.warning }]}>{themeError}</Text>
         ) : null}
+        <MapPreferences/>
+        <ArchiveSettings/>
         <TravelCountingSettings />
         <GeostatsSyncSettings />
         <TravelBackupSettings />

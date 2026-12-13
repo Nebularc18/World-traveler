@@ -1,18 +1,20 @@
+import { useAtlas } from "../../hooks/useAtlas";
 import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
 import { Tabs } from "expo-router";
-import { Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useThemePreference } from "../../hooks/useThemePreference";
 
 export default function TabsLayout() {
   const { theme } = useThemePreference();
+  const { tick } = useAtlas();
   const insets = useSafeAreaInsets();
-  const isWeb = Platform.OS === "web";
 
   return (
     <Tabs
+      screenListeners={{ tabPress: tick }}
       screenOptions={{
+        animation: "fade",
         freezeOnBlur: true,
         headerShown: false,
         sceneStyle: { backgroundColor: theme.colors.background },
@@ -34,16 +36,30 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: isWeb ? "Countries" : "Map",
+          title: "Map",
+          tabBarIcon: ({ color, size }) => <MaterialCommunityIcons color={color} name="map-outline" size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="passport"
+        options={{
+          title: "Passport",
+          tabBarIcon: ({ color, size }) => <MaterialCommunityIcons color={color} name="passport" size={size} />,
+        }}
+      />
+      <Tabs.Screen
+        name="discover"
+        options={{
+          title: "Discover",
           tabBarIcon: ({ color, size }) => (
-            <MaterialCommunityIcons color={color} name={isWeb ? "format-list-bulleted" : "map-outline"} size={size} />
+            <MaterialCommunityIcons color={color} name="compass-outline" size={size} />
           ),
         }}
       />
       <Tabs.Screen
         name="stats"
         options={{
-          title: "Stats",
+          title: "Insights",
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons color={color} name="chart-box-outline" size={size} />
           ),

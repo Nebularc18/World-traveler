@@ -32,6 +32,17 @@ export interface ThemeColors {
   livedSoft: string;
   transited: string;
   transitedSoft: string;
+  cover: string;
+  onCover: string;
+  coverAccent: string;
+  onCoverAccent: string;
+  coverOverlay: string;
+  coverTrack: string;
+  photoOverlay: string;
+  photoBadge: string;
+  globeBackground: string;
+  globeHighlight: string;
+  globeShadow: string;
   mapOcean: string;
   mapUnmarked: string;
   mapVisited: string;

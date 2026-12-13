@@ -1,17 +1,17 @@
 import { InvalidBackupError, MAX_BACKUP_BYTES } from "./travelBackup";
 
-export async function exportBackupFile(content: string): Promise<void> {
+export async function exportBackupFile(content: string, encrypted = false): Promise<void> {
   const url = URL.createObjectURL(new Blob([content], { type: "application/json" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = "world-traveler-backup.json";
+  link.download = encrypted ? "world-traveler-encrypted.json" : "world-traveler-backup.json";
   document.body.append(link);
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function pickBackupFile(): Promise<string | null> {
+export function pickBackupFile(limit = MAX_BACKUP_BYTES): Promise<string | null> {
   return new Promise((resolve, reject) => {
     const input = document.createElement("input");
     input.type = "file";
@@ -28,7 +28,7 @@ export function pickBackupFile(): Promise<string | null> {
       input.remove();
       if (!file) {
         resolve(null);
-      } else if (file.size > MAX_BACKUP_BYTES) {
+      } else if (file.size > limit) {
         reject(new InvalidBackupError("This file is too large to be a World Traveler backup."));
       } else {
         void file.text().then(resolve, reject);

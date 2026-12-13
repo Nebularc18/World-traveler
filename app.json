@@ -2,7 +2,7 @@
   "expo": {
     "name": "World Traveler",
     "slug": "world-traveler",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "scheme": "worldtraveler",
     "icon": "./assets/world-traveler-icon.png",
@@ -12,6 +12,7 @@
       "bundleIdentifier": "com.hampu.worldtraveler"
     },
     "android": {
+      "versionCode": 2,
       "package": "com.hampu.worldtraveler",
       "adaptiveIcon": {
         "foregroundImage": "./assets/world-traveler-icon.png",
